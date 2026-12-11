@@ -19,7 +19,7 @@ DB 스키마는 앱이 뜰 때 Flyway가 만든다 (`backend/src/main/resources/
 ## 2. 작업 흐름
 
 ```
-이슈 만들기 → develop에서 브랜치 → 작업 → PR (base: develop) → 리뷰 1명 승인 + CI 통과 → squash merge
+이슈 만들기 → develop에서 브랜치 → 작업 → PR (base: develop) → 리뷰 요청 + CI 통과 → squash merge
 ```
 
 1. **이슈**: 이슈 템플릿을 골라 만든다. 완료 조건을 체크리스트로 적는다. 이슈 1개 = PR 1개, 변경은 약 400줄 이내.
@@ -30,7 +30,7 @@ DB 스키마는 앱이 뜰 때 Flyway가 만든다 (`backend/src/main/resources/
    ```
 3. **커밋**: 브랜치 안 커밋은 자유롭게. 최종 기록은 PR 제목이다.
 4. **PR**: 제목은 `{type}({scope}): {한국어 설명}`, 본문 첫 줄 `Closes #12`. 템플릿의 "왜 이렇게 했는지"는 직접 쓴다.
-5. **merge**: 승인 1명 + CI 통과 후 작성자가 squash merge. 브랜치는 자동 삭제된다.
+5. **merge**: CI 통과 후 작성자가 squash merge. 브랜치는 자동 삭제된다. 승인은 필수 설정이 아니지만 아래 [리뷰 약속](#4-리뷰-약속과-기준)을 지킨다.
 
 | type | 쓰는 때 |
 | --- | --- |
@@ -48,8 +48,8 @@ scope: `reservation` `waitlist` `payment` `slot` `facility` `user` `notification
 
 | 브랜치 | 역할 | 보호 |
 | --- | --- | --- |
-| `main` | 배포·시연용. 릴리스 PR로만 바뀜 | 직접 push·force push 금지, 승인 1명 + CI |
-| `develop` | 기본 브랜치. 모든 작업 PR의 대상 | 직접 push·force push 금지, 승인 1명 + CI |
+| `main` | 배포·시연용. 릴리스 PR로만 바뀜 | 직접 push·force push·삭제 금지, PR 필수, CI 통과 필수 |
+| `develop` | 기본 브랜치. 모든 작업 PR의 대상 | 직접 push·force push·삭제 금지, PR 필수, CI 통과 필수 |
 
 - 작업 → `develop`: **squash merge**
 - `develop` → `main`: **merge commit** (squash하면 두 브랜치 이력이 갈라져 다음 릴리스에서 충돌이 난다)
@@ -57,9 +57,18 @@ scope: `reservation` `waitlist` `payment` `slot` `facility` `user` `notification
 - 태그: D5 중간 점검 `v0.1.0`, D10 최종 시연 전 `v1.0.0`
 - 긴급 수정은 hotfix 브랜치 없이 `develop`에서 고친 뒤 다시 릴리스 PR
 
-## 4. 리뷰 기준
+## 4. 리뷰 약속과 기준
 
-리뷰어는 아래를 본다. 정합성 항목은 하나라도 어기면 승인하지 않는다.
+GitHub 설정상 승인 없이도 merge할 수 있다 (리뷰가 늦어져도 작업이 멈추지 않게). 대신 아래를 팀 약속으로 지킨다.
+
+- PR을 올리면 팀원에게 리뷰를 요청한다. **반나절 안에 응답이 없으면 셀프 merge해도 된다.**
+- 아래 두 경우는 셀프 merge하지 않고 **리뷰 1명 이상을 받은 뒤** merge한다.
+  - `consistency` 라벨이 붙은 PR (조건부 UPDATE, 승계, 결제-만료 같은 정합성 코드)
+  - `docs/`를 바꾸는 PR (3명 모두 확인)
+- 셀프 merge한 PR도 팀원이 나중에 읽어 보고, 문제가 있으면 코멘트나 이슈로 남긴다.
+- 릴리스 PR(`develop` → `main`)은 3명이 함께 확인한 뒤 merge한다.
+
+리뷰어는 아래를 본다. 정합성 항목은 하나라도 어기면 merge하지 않고 수정을 요청한다.
 
 - [ ] 완료 조건을 모두 만족하는가
 - [ ] 정원·상태 변경이 조건부 UPDATE인가 (읽기-수정-쓰기 없음)
