@@ -1,0 +1,33 @@
+name: harness
+
+# Claude Code·Codex 공용 하네스(hook 스크립트, 스킬)를 검사한다.
+on:
+  pull_request:
+    branches: [develop, main]
+  push:
+    branches: [develop, main]
+
+permissions:
+  contents: read
+
+jobs:
+  harness:
+    name: harness
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Hook script tests
+        run: node --test scripts/harness/guard.test.mjs
+
+      - name: Skills in sync (.agents/skills == .claude/skills)
+        run: node scripts/harness/sync.mjs --check
+
+      - name: Hook configs are valid JSON
+        run: |
+          node -e "JSON.parse(require('fs').readFileSync('.claude/settings.json','utf8'))"
+          node -e "JSON.parse(require('fs').readFileSync('.codex/hooks.json','utf8'))"

@@ -5,6 +5,9 @@
 *.pem
 *.key
 
+# AI 도구 개인 설정 (공용 설정 .claude/settings.json, .codex/hooks.json은 커밋)
+.claude/settings.local.json
+
 # OS · IDE
 .DS_Store
 Thumbs.db
