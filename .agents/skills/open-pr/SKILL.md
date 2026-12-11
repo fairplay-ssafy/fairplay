@@ -1,9 +1,11 @@
 ---
 name: open-pr
-description: FairPlay 레포에서 작업 브랜치의 변경을 PR로 올릴 때 쓴다. "PR 올려 줘", "open-pr", "작업 끝났어 PR 만들어"처럼 요청받으면 사용한다. 변경 영역의 검사(빌드·테스트·린트)를 돌리고, 컨벤션에 맞는 PR 제목과 템플릿 본문을 채워 develop으로 PR을 만들고 이슈와 연결한다. main·develop 브랜치에서 호출되면 PR을 만들지 않고 멈춘다.
+description: FairPlay 레포에서 작업 브랜치의 변경을 PR로 올릴 때 쓴다. "PR 올려 줘", "open-pr", "작업 끝났어 PR 만들어"처럼 요청받으면 사용한다. 변경 영역의 검사(빌드·테스트·린트)를 돌리고, 변경에 맞는 리뷰 에이전트(정합성·API 계약·UI)를 돌려 차단 사항을 먼저 해결한 뒤, 컨벤션에 맞는 PR 제목과 템플릿 본문을 채워 develop으로 PR을 만들고 이슈와 연결한다. main·develop 브랜치에서 호출되면 PR을 만들지 않고 멈춘다.
 ---
 
-# open-pr — PR 만들기
+# open-pr — 검사, 리뷰, PR 만들기
+
+에이전트 이름: Claude Code는 `consistency-reviewer`처럼 하이픈, Codex는 `consistency_reviewer`처럼 밑줄이다. 리뷰 에이전트는 모두 읽기 전용이라 두 도구 모두 동시에 돌려도 된다.
 
 ## 0. 확인 (하나라도 걸리면 멈추고 알린다)
 
@@ -11,6 +13,7 @@ description: FairPlay 레포에서 작업 브랜치의 변경을 PR로 올릴 �
 - 브랜치 이름이 `{type}/{번호}-{설명}` 형식이 아니면 이슈 번호를 사용자에게 묻는다.
 - `gh auth status`가 실패하면 "`gh auth login`이 필요해요"라고 알린다.
 - 이미 이 브랜치의 PR이 있으면 (`gh pr view --json url`) 새로 만들지 않고 링크를 알려 준다.
+- 이슈 라벨을 읽어 둔다: `gh issue view <번호> --json labels,title`
 
 ## 1. 검사 돌리기
 
@@ -20,31 +23,49 @@ description: FairPlay 레포에서 작업 브랜치의 변경을 PR로 올릴 �
 | --- | --- |
 | `backend/` | `cd backend && ./gradlew spotlessApply build` (Docker 필요: Testcontainers) |
 | `frontend/` | `cd frontend && npm run format && npm run lint:check && npm run build` |
-| `scripts/harness/`, `.agents/skills/` | `node --test scripts/harness/guard.test.mjs`, `node scripts/harness/sync.mjs --check` |
+| `scripts/harness/`, `.agents/` | `node --test scripts/harness/*.test.mjs`, `node scripts/harness/sync.mjs --check` |
 
-- 실패하면 PR을 만들지 않는다. 원인을 고치고 다시 돌린다. **테스트를 지우거나 끄거나 린트 규칙을 바꿔서 통과시키지 않는다.**
+- 실패하면 원인을 모르겠을 때 `ci-debugger` 에이전트에 실패 로그를 넘겨 원인과 수정안을 받는다. 수정은 해당 영역 에이전트(`backend`·`frontend`)에게 맡기거나 메인 대화가 한다.
+- **테스트를 지우거나 끄거나 린트 규칙을 바꿔서 통과시키지 않는다.**
 - Docker가 없어 backend 테스트를 못 돌리면 그 사실을 PR 본문 "테스트"에 적고, CI 결과로 확인한다고 쓴다.
 
-## 2. 커밋과 push
+## 2. 리뷰 에이전트 돌리기
+
+바뀐 내용에 맞는 리뷰어만 고른다. 고른 리뷰어와 이유를 사용자에게 한 줄로 알리고 동시에 돌린다. 넘길 것: 이슈 번호, "`origin/develop...HEAD`와 커밋하지 않은 변경을 검사해 줘".
+
+| 조건 | 리뷰어 |
+| --- | --- |
+| `consistency` 라벨, 또는 `backend/`에서 `@Modifying`·`@Query`·`@Transactional`·`event/`·`status`가 바뀜 | `consistency-reviewer` |
+| Controller·DTO(`dto/`)·`frontend/src/api/`가 바뀜, 또는 backend와 frontend가 함께 바뀜 | `api-contract-checker` |
+| `frontend/src/views/`·`components/`·`styles/`가 바뀜 | `ui-reviewer` |
+
+해당하는 리뷰어가 없으면 이 단계를 건너뛰고 그렇다고 알린다. 사용자가 "리뷰 빼고 올려 줘"라고 하면 건너뛰고 PR 본문에 "리뷰 에이전트: 생략 (사용자 요청)"이라고 쓴다.
+
+결과 처리
+- **차단**이 하나라도 있으면 PR을 만들지 않는다. 차단 내용을 사용자에게 보여 주고, 리뷰어의 "다른 영역 요청"대로 `backend`·`frontend`·`concurrency-tester`에게 수정을 맡길지 묻는다. 고친 뒤 1단계 검사와 **그 리뷰어만** 다시 돌린다.
+- **확인 필요·참고**는 PR을 막지 않는다. 사용자에게 보여 주고 PR 본문에 요약해 남긴다.
+- 리뷰어 판단이 틀렸다고 사용자가 말하면 따르고, 이유를 PR 본문에 남긴다.
+
+## 3. 커밋과 push
 
 - 아직 커밋하지 않은 변경이 있으면 사용자에게 보여 주고 커밋한다. 메시지는 PR 제목 형식을 따른다.
 - `.env`, 키, 빌드 결과물(`build/`, `dist/`, `node_modules/`)이 들어가 있으면 멈추고 알린다.
 - push: `git push -u origin <브랜치>`
 
-## 3. PR 제목과 본문
+## 4. PR 제목과 본문
 
-- **제목**: `{type}({scope}): {한국어 설명}` — 보통 이슈 제목과 같다. scope는 `reservation` `waitlist` `payment` `slot` `facility` `user` `notification` `favorite` `outbox` `metric` `fe` `infra` `docs` `ci` 중 하나. CI(`pr-title`)가 이 형식을 검사한다.
+- **제목**: `{type}({scope}): {한국어 설명}` — 보통 이슈 제목과 같다. scope는 `reservation` `waitlist` `payment` `slot` `facility` `user` `notification` `favorite` `outbox` `metric` `global` `landing` `fe` `infra` `docs` `ci` 중 하나. CI(`pr-title`)가 이 형식을 검사한다.
 - **본문**: `.github/pull_request_template.md`를 그대로 채운다.
   - 첫 줄 `Closes #<번호>`
   - **변경 요약**: 무엇을 바꿨는지 2~4줄
   - **왜 이렇게 했는지**: 비워 두고 `<!-- 작성자가 직접 써 주세요 -->`만 남긴다. AI가 대신 쓰지 않는다 (CONTRIBUTING.md 5번). 사용자가 내용을 불러 주면 그대로 옮긴다.
-  - **테스트**: 1단계에서 실제로 돌린 명령과 결과
+  - **테스트**: 1단계에서 실제로 돌린 명령과 결과. 마지막 줄에 리뷰 에이전트 결과를 한 줄씩 (예: `consistency-reviewer: 차단 0 · 확인 필요 1 (만료 Scheduler 트랜잭션 경계 — 이유)`)
   - **정합성 체크**: 해당하는 항목만 체크하고, 근거가 된 코드 위치를 한 줄씩
   - **기준 문서**: `docs/`를 바꿨는지
-  - **가정한 것**: 이슈·문서에 없어서 정한 것
-  - **AI 사용 범위**: 이번 작업에서 AI가 한 일과 사람이 직접 한 일
+  - **가정한 것**: 이슈·문서에 없어서 정한 것, 에이전트 보고서의 "가정한 것", 미룬 "다른 영역 요청"
+  - **AI 사용 범위**: 어떤 에이전트가 무엇을 했는지와 사람이 직접 한 일
 
-## 4. PR 만들기
+## 5. PR 만들기
 
 ```bash
 gh pr create --base develop --title "<제목>" --body-file <본문 파일>
@@ -56,4 +77,4 @@ gh pr create --base develop --title "<제목>" --body-file <본문 파일>
 
 ## 끝낼 때
 
-PR 링크, 돌린 검사, "왜 이렇게 했는지"를 작성자가 채워야 한다는 점을 알려 준다. merge는 하지 않는다.
+PR 링크, 돌린 검사와 리뷰 결과, "왜 이렇게 했는지"를 작성자가 채워야 한다는 점을 알려 준다. merge는 하지 않는다. 나중에 CI가 실패하면 `ci-debugger`에 PR 번호를 넘겨 원인을 찾을 수 있다고 알려 준다.

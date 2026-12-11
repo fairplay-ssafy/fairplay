@@ -1,11 +1,13 @@
 ---
 name: start-issue
-description: FairPlay 레포에서 GitHub 이슈 작업을 시작할 때 쓴다. "#12 시작", "12번 이슈 처리해 줘", "start-issue 12"처럼 이슈 번호와 함께 작업 시작을 요청받으면 사용한다. 이슈를 읽고, develop에서 컨벤션에 맞는 브랜치를 만들고, 관련 기준 문서를 요약한 뒤 구현 계획을 사용자에게 확인받는다. 이미 작업 브랜치에서 구현 중이거나 PR을 만들 때는 쓰지 않는다 (PR은 open-pr).
+description: FairPlay 레포에서 GitHub 이슈 작업을 시작할 때 쓴다. "#12 시작", "12번 이슈 처리해 줘", "start-issue 12"처럼 이슈 번호와 함께 작업 시작을 요청받으면 사용한다. 이슈를 읽고, develop에서 컨벤션에 맞는 브랜치를 만들고, pm 에이전트로 계획을 세워 사용자에게 확인받은 뒤, backend·frontend 에이전트에게 구현을 맡기고 에이전트 사이 요청을 중계한다. 이미 작업 브랜치에서 구현 중이거나 PR을 만들 때는 쓰지 않는다 (PR은 open-pr).
 ---
 
-# start-issue — 이슈 작업 시작
+# start-issue — 이슈 작업 시작부터 구현까지
 
-이슈 번호를 받아 **구현 전 준비까지만** 한다. 코드는 사용자가 계획을 확인한 뒤에 쓴다.
+이 스킬을 실행하는 메인 대화가 **지휘자**다. 계획은 `pm`, 구현은 `backend`·`frontend`, 경합 테스트는 `concurrency-tester` 에이전트가 하고, 메인 대화는 사람 확인·에이전트 호출·요청 중계·커밋을 맡는다.
+
+에이전트 이름: Claude Code는 `concurrency-tester`처럼 하이픈, Codex는 `concurrency_tester`처럼 밑줄이다. 부르는 방법은 Claude Code는 Agent 도구(`subagent_type`), Codex는 이름을 지정해 spawn한다. 에이전트를 쓸 수 없는 환경이면 같은 일을 메인 대화가 직접 하고 그 사실을 사용자에게 알린다.
 
 ## 0. 확인
 
@@ -16,16 +18,11 @@ description: FairPlay 레포에서 GitHub 이슈 작업을 시작할 때 쓴다.
 ## 1. 이슈 읽기
 
 ```bash
-gh issue view <번호> --comments
+gh issue view <번호> --json number,title,state,labels,body
 ```
 
-다음을 뽑아 둔다.
-- 제목의 `{type}({scope})` — 브랜치 type을 정하는 데 쓴다
-- 라벨 (`feature` `bug` `task` `refactor` `test` `docs-change` / `backend` `frontend` / `Must` `Should` / `consistency`)
-- **완료 조건** 체크리스트
-- 관련 요구사항 ID, API 경로, 테이블, "이번에 하지 않는 것"
-
-이슈가 닫혀 있거나, 완료 조건이 비어 있으면 멈추고 사용자에게 알린다.
+- 이슈가 닫혀 있거나 완료 조건이 비어 있으면 멈추고 알린다.
+- 제목의 `{type}({scope})`와 라벨을 기억한다.
 
 ## 2. 브랜치 만들기
 
@@ -34,52 +31,63 @@ git fetch origin develop
 git switch -c {type}/{번호}-{짧은-설명} origin/develop
 ```
 
-- `type`: 이슈 제목의 type (`feat` `fix` `refactor` `test` `docs` `chore`). 없으면 라벨로 정한다 (`feature`→feat, `bug`→fix, `task`→chore, `refactor`→refactor, `test`→test, `docs-change`→docs).
-- `짧은-설명`: 영어 소문자와 하이픈 2~4단어 (예: `reservation-hold`, `offer-expire-race`).
+- `type`: 이슈 제목의 type. 없으면 라벨로 정한다 (`feature`→feat, `bug`→fix, `task`→chore, `refactor`→refactor, `test`→test, `docs-change`→docs).
+- `짧은-설명`: 영어 소문자와 하이픈 2~4단어 (예: `reservation-hold`).
 - 같은 이름의 브랜치가 이미 있으면 새로 만들지 않고 사용자에게 알린다.
 
-## 3. 기준 문서 읽기
+## 3. pm 에이전트에게 계획 맡기기
 
-이슈에 필요한 부분만 읽는다. 문서 전체를 요약하지 않는다.
+`pm` 에이전트를 부른다. 넘길 것: 이슈 번호, 만든 브랜치 이름, "이 이슈의 구현 계획을 세워 줘".
 
-| 이슈에 이것이 있으면 | 읽을 곳 |
-| --- | --- |
-| API 경로 | `docs/api-spec.md`의 해당 API, `10. 오류 코드` |
-| 테이블·상태값 | `docs/schema.sql`의 해당 테이블, `docs/erd.md`의 상태 흐름·쿼리 패턴 |
-| 이벤트·Outbox·Inbox | `docs/events.md` |
-| 정책값(기한, 한도) | `docs/requirements.md` 3. 정책값 |
-| `backend` 라벨 | `backend/AGENTS.md` |
-| `frontend` 라벨 | `frontend/AGENTS.md` |
-| `consistency` 라벨 | 루트 `AGENTS.md` "반드시 지킬 것", `docs/erd.md` 정합성 검사 쿼리 |
-
-비슷한 기존 코드가 있으면 찾아서 경로를 적어 둔다 (같은 모양으로 만들기 위해).
+pm은 읽기 전용이다. 이슈·선행 이슈·기준 문서·기존 코드를 읽고 아래를 돌려준다: 요약, 선행 이슈 상태, backend·frontend 작업 분할, 완료 조건 대응, 부를 전문가, 사람이 정할 것, 이번에 하지 않는 것.
 
 ## 4. 계획을 보여 주고 확인받기
 
-아래 형식으로 짧게 정리해 사용자에게 보여 주고, **확인을 받은 뒤에** 구현을 시작한다.
+pm의 계획을 브랜치 이름과 함께 사용자에게 그대로 보여 준다. 줄이거나 고쳐 쓰지 않는다.
 
-```
-브랜치: feat/12-reservation-hold (develop에서 생성)
+- **"사람이 정할 것"이 있으면** 하나씩 사용자에게 묻고, 답을 계획에 반영한다.
+- 테이블·컬럼·상태값, 오류 코드, 이벤트 타입, API 경로를 새로 만들어야 하면 구현하지 않고 `docs-change` 이슈가 먼저 필요하다고 알린 뒤 멈춘다.
+- 선행 이슈가 열려 있어 막히면, 이슈 본문의 임시 방법으로 갈지 기다릴지 묻는다.
+- **사용자가 확인하기 전에는 구현을 시작하지 않는다.**
 
-완료 조건
-- [ ] ...
+확인을 받으면 "이 계획을 이슈 코멘트로 남길까요?"라고 묻고, 원하면 남긴다 (팀원이 보드에서 볼 수 있다).
 
-만들거나 고칠 파일
-- backend/.../ReservationService.java — ...
-
-따를 규칙 (기준 문서)
-- 조건부 UPDATE: docs/erd.md 주요 쿼리 패턴
-- 오류 코드: SLOT_FULL, DAILY_LIMIT_EXCEEDED (docs/api-spec.md 10)
-
-테스트 계획
-- ...
-
-문서에 없어서 정해야 할 것
-- ... (없으면 "없음")
+```bash
+gh issue comment <번호> --body-file <계획 파일>
 ```
 
-"문서에 없어서 정해야 할 것"에 테이블·컬럼·오류 코드·이벤트·API 경로를 새로 만드는 내용이 있으면 구현하지 말고 `docs-change` 이슈가 필요하다고 알린다.
+## 5. 구현 맡기기
+
+계획의 작업을 에이전트에게 넘긴다. 넘길 때는 이슈 번호, 계획 중 **그 에이전트 몫**, 사람이 정한 답을 함께 준다.
+
+| 작업 | 에이전트 | 수정 범위 |
+| --- | --- | --- |
+| backend 작업 | `backend` | `backend/` |
+| frontend 작업 | `frontend` | `frontend/` |
+| 계획의 "부를 전문가"에 동시성 시나리오가 있으면, backend 다음에 | `concurrency-tester` | `backend/src/test/` |
+
+순서
+- 프론트가 새 API를 쓰면 backend → frontend 순서로 한다. 서로 무관하면 Claude Code에서는 동시에 돌려도 된다.
+- **Codex에서는 수정하는 에이전트를 한 번에 하나씩** 돌린다. 종료 시 범위 검사가 시작 이후 바뀐 파일을 보기 때문에, 동시에 돌리면 다른 에이전트의 변경이 섞인다.
+- 메인 대화가 직접 코드를 쓰지 않는 것이 기본이다. 사용자가 직접 하라고 하거나 몇 줄 수정이면 메인 대화가 해도 된다.
+
+에이전트가 끝나면
+1. 보고서의 "결과"와 실행한 검사 결과를 사용자에게 짧게 알린다. 검사가 실패했으면 같은 에이전트에게 실패 내용을 주고 다시 맡긴다.
+2. `git status --short`로 바뀐 파일이 그 에이전트 범위 안인지 본다. 범위 밖 변경이 있으면 사용자에게 보여 주고 되돌릴지 묻는다.
+3. 커밋한다. 메시지는 `{type}({scope}): {한국어 설명}`. 커밋은 에이전트가 아니라 메인 대화가 한다.
+
+## 6. "다른 영역 요청" 중계
+
+모든 에이전트 보고서 끝에는 "다른 영역 요청"이 있다. 하나씩 처리한다.
+
+| to | 처리 |
+| --- | --- |
+| `backend`, `frontend`, `concurrency-tester` | 요청의 "무엇"과 "근거"를 그대로 붙여 해당 에이전트에게 맡긴다. 이슈 범위 밖이면 사용자에게 먼저 묻는다 |
+| `사람` | 멈추고 사용자에게 묻는다. 새 의존성, 명세에 없는 필드·코드·경로, 테스트가 틀린 것 같다는 판단이 여기로 온다 |
+
+- 같은 내용의 요청이 두 에이전트 사이를 두 번 넘게 오가면 멈추고 사용자에게 정리해 보여 준다.
+- 요청을 처리하지 않고 넘어가지 않는다. 미룬 요청은 사용자에게 알리고 PR 본문 "가정한 것"에 남기도록 기억한다.
 
 ## 끝낼 때
 
-구현이 끝나면 사용자에게 `open-pr` 스킬로 PR을 만들 수 있다고 알린다.
+완료 조건마다 어느 커밋·테스트가 채웠는지 사용자에게 정리하고, `open-pr` 스킬로 PR을 만들 수 있다고 알린다. PR 전에 전문가 리뷰가 자동으로 돈다.

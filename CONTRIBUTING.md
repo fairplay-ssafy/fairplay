@@ -88,11 +88,11 @@ GitHub 설정상 승인 없이도 merge할 수 있다 (리뷰가 늦어져도 �
 
 ### 하네스 (Claude Code · Codex 공용)
 
-레포에 AI 도구용 hook과 스킬이 들어 있다. **처음 준비, 쓰는 법, 막히는 것, 문제 해결은 [HARNESS.md](./HARNESS.md)에 있다.**
+레포에 AI 도구용 hook, 스킬, 역할별 에이전트가 들어 있다. **처음 준비, 쓰는 법, 막히는 것, 문제 해결은 [HARNESS.md](./HARNESS.md)에 있다.**
 
-- 작업 시작: `start-issue 12` → PR: `open-pr`
-- hook이 `main`·`develop` 직접 push, 테스트 삭제·비활성화, 기존 마이그레이션 수정, `.env` 작성을 막는다
-- Codex는 처음 한 번 `/hooks`에서 이 레포의 hook을 신뢰해야 동작한다
+- 작업 시작: `start-issue 12` (pm 에이전트가 계획 → 확인 → backend·frontend 에이전트가 구현) → PR: `open-pr` (리뷰 에이전트 검사 후 PR)
+- hook이 `main`·`develop` 직접 push, 테스트 삭제·비활성화, 기존 마이그레이션 수정, `.env` 작성, 에이전트의 범위 밖 수정을 막는다
+- Codex는 처음 한 번 `/hooks`에서 이 레포의 hook을 신뢰해야 동작한다. 수정하는 에이전트는 한 번에 하나씩 돌린다
 
 ## 6. 비밀값
 

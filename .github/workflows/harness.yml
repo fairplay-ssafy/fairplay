@@ -22,7 +22,7 @@ jobs:
           node-version: '24'
 
       - name: Hook script tests
-        run: node --test scripts/harness/guard.test.mjs scripts/harness/scope-guard.test.mjs
+        run: node --test scripts/harness/guard.test.mjs scripts/harness/scope-guard.test.mjs scripts/harness/agent-scope-check.test.mjs
 
       - name: Generated files in sync (.agents → .claude, .codex)
         run: node scripts/harness/sync.mjs --check
