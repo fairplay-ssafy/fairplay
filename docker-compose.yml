@@ -24,7 +24,7 @@ services:
       retries: 20
 
   kafka:
-    image: apache/kafka:3.9.0
+    image: apache/kafka:3.8.1
     container_name: fairplay-kafka
     environment:
       # KRaft 단일 브로커 (ZooKeeper 없음)

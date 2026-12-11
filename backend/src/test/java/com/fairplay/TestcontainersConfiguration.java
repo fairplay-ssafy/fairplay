@@ -28,7 +28,7 @@ public class TestcontainersConfiguration {
   @ServiceConnection
   KafkaContainer kafkaContainer() {
     // 컨테이너가 뜨지 않을 때 원인을 테스트 로그에서 볼 수 있게 Kafka 출력을 연결한다
-    return new KafkaContainer(DockerImageName.parse("apache/kafka:3.9.0"))
+    return new KafkaContainer(DockerImageName.parse("apache/kafka:3.8.1"))
         .withLogConsumer(new Slf4jLogConsumer(LoggerFactory.getLogger("kafka-container")));
   }
 }
