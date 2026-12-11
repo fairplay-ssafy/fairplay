@@ -38,6 +38,8 @@ jobs:
             favorite
             outbox
             metric
+            global
+            landing
             fe
             infra
             docs
