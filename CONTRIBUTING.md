@@ -88,27 +88,11 @@ GitHub 설정상 승인 없이도 merge할 수 있다 (리뷰가 늦어져도 �
 
 ### 하네스 (Claude Code · Codex 공용)
 
-레포에 AI 도구용 hook과 스킬이 들어 있다. 두 도구가 같은 스크립트를 쓴다.
+레포에 AI 도구용 hook과 스킬이 들어 있다. **처음 준비, 쓰는 법, 막히는 것, 문제 해결은 [HARNESS.md](./HARNESS.md)에 있다.**
 
-| 구성 | 위치 | 하는 일 |
-| --- | --- | --- |
-| hook: 규칙 검사 | `scripts/harness/guard.mjs` (등록: `.claude/settings.json`, `.codex/hooks.json`) | `main`·`develop` 직접 push·commit, lease 없는 force push, 테스트 삭제·`@Disabled`·skip, 기존 Flyway 마이그레이션 수정, `.env` 작성을 막는다 |
-| hook: 포맷 | `scripts/harness/format-on-stop.mjs` | AI 작업이 끝날 때 바뀐 파일만 포맷 (Spotless, Prettier) |
-| 스킬 `start-issue` | `.agents/skills/start-issue` | 이슈 읽기 → `develop`에서 브랜치 → 기준 문서 요약 → 계획 확인 |
-| 스킬 `open-pr` | `.agents/skills/open-pr` | 검사 실행 → 템플릿 채우기 → PR 생성·이슈 연결 |
-
-**처음 한 번 준비**
-- Node.js와 GitHub CLI(`gh auth login`)가 있어야 한다.
-- **Codex**: 레포에서 Codex를 처음 열면 hook 검토 경고가 뜬다. `/hooks`에서 이 레포의 hook을 확인하고 신뢰(trust)한다. 신뢰하지 않으면 hook이 돌지 않는다.
-- **Claude Code**: 레포를 열면 `.claude/settings.json`의 hook이 적용된다.
-
-**쓰는 법**
-- 작업 시작: "start-issue 12" 또는 "#12 이슈 시작해 줘"
-- PR 만들기: "open-pr" 또는 "PR 올려 줘"
-- hook에 막히면 `[FairPlay 하네스] 막았어요: …`라는 이유가 나온다. 정말 필요한 경우라면 AI에게 우회하게 하지 말고 팀 채널에 먼저 올린다.
-
-**스킬을 고칠 때**
-원본은 `.agents/skills`다. 고친 뒤 `node scripts/harness/sync.mjs`로 `.claude/skills`에 복사해서 함께 커밋한다. CI(`harness`)가 두 곳이 같은지 검사한다. hook 규칙을 바꾸면 `scripts/harness/guard.test.mjs`도 고친다.
+- 작업 시작: `start-issue 12` → PR: `open-pr`
+- hook이 `main`·`develop` 직접 push, 테스트 삭제·비활성화, 기존 마이그레이션 수정, `.env` 작성을 막는다
+- Codex는 처음 한 번 `/hooks`에서 이 레포의 hook을 신뢰해야 동작한다
 
 ## 6. 비밀값
 
