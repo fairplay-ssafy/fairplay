@@ -33,7 +33,7 @@ cd frontend && npm ci && npm run lint:check && npm run format:check && npm run b
 
 ## 작업 순서
 
-1. 이슈의 **완료 조건**과 관련 기준 문서를 먼저 읽는다. 이슈 번호가 있으면 `gh issue view <번호>`로 읽는다.
+1. 이슈의 **완료 조건**과 관련 기준 문서를 먼저 읽는다. 이슈 작업을 시작할 때는 `start-issue` 스킬을, PR을 만들 때는 `open-pr` 스킬을 쓴다 (`.agents/skills`).
 2. 비슷한 기존 코드를 찾아 같은 모양으로 만든다. 정합성 코드는 아래 레퍼런스를 따른다.
    - 조건부 UPDATE + 동시성 테스트: `backend/.../reservation/` (레퍼런스 구현 PR에서 추가)
    - Outbox → Kafka → Inbox: `backend/.../event/` (레퍼런스 구현 PR에서 추가)
@@ -60,6 +60,9 @@ cd frontend && npm ci && npm run lint:check && npm run format:check && npm run b
 - 이슈의 완료 조건이 기준 문서와 맞지 않을 때
 
 ## 하지 말 것
+
+아래 중 일부는 hook(`scripts/harness/guard.mjs`)이 막는다. 막히면 우회하지 말고 이유를 사용자에게 알린다.
+
 
 - 실패하는 테스트를 지우거나 `@Disabled`로 끄기, 린트·포맷 규칙 끄기
 - 이미 merge된 Flyway 마이그레이션 파일 수정 (새 `V{n}__설명.sql`을 추가한다)

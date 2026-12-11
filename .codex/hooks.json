@@ -1,0 +1,30 @@
+{
+  "description": "FairPlay 하네스: 보호 브랜치·테스트·마이그레이션·.env 보호, 작업 종료 시 포맷. 스크립트는 Claude Code와 공용 (scripts/harness)",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|apply_patch|Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$(git rev-parse --show-toplevel)/scripts/harness/guard.mjs\"",
+            "timeout": 15,
+            "statusMessage": "FairPlay 하네스 규칙 확인"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$(git rev-parse --show-toplevel)/scripts/harness/format-on-stop.mjs\"",
+            "timeout": 180,
+            "statusMessage": "바뀐 파일 포맷"
+          }
+        ]
+      }
+    ]
+  }
+}
