@@ -49,6 +49,14 @@ dependencies {
 
 tasks.named('test') {
     useJUnitPlatform()
+    testLogging {
+        // CI 로그에서 실패 원인을 바로 볼 수 있게 전체 예외를 출력
+        events 'failed', 'skipped'
+        exceptionFormat 'full'
+        showCauses true
+        showStackTraces true
+        showStandardStreams false
+    }
 }
 
 spotless {
