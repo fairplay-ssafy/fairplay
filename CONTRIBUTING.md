@@ -42,7 +42,7 @@ DB 스키마는 앱이 뜰 때 Flyway가 만든다 (`backend/src/main/resources/
 | `chore` | 빌드·설정·의존성·CI |
 | `release` | `develop` → `main` 릴리스 PR에서만 |
 
-scope: `reservation` `waitlist` `payment` `slot` `facility` `user` `notification` `favorite` `outbox` `metric` `fe` `infra` `docs`
+scope: `reservation` `waitlist` `payment` `slot` `facility` `user` `notification` `favorite` `outbox` `metric` `global`(공통 코드) `landing` `fe` `infra` `docs` `ci`(CI·하네스)
 
 ## 3. 브랜치와 릴리스
 
