@@ -1,6 +1,6 @@
 name: harness
 
-# Claude Code·Codex 공용 하네스(hook 스크립트, 스킬)를 검사한다.
+# Claude Code·Codex 공용 하네스(hook 스크립트, 스킬, 에이전트)를 검사한다.
 on:
   pull_request:
     branches: [develop, main]
@@ -22,9 +22,9 @@ jobs:
           node-version: '24'
 
       - name: Hook script tests
-        run: node --test scripts/harness/guard.test.mjs
+        run: node --test scripts/harness/guard.test.mjs scripts/harness/scope-guard.test.mjs
 
-      - name: Skills in sync (.agents/skills == .claude/skills)
+      - name: Generated files in sync (.agents → .claude, .codex)
         run: node scripts/harness/sync.mjs --check
 
       - name: Hook configs are valid JSON
