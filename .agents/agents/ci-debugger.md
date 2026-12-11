@@ -20,7 +20,7 @@ PR 번호, 워크플로 run id, 또는 메인 대화가 붙여 준 로컬 실패
 3. 필요하면 로컬에서 같은 검사를 다시 돌려 재현한다. 파일을 고치는 명령(`spotlessApply`, `npm run format`, `npm install`)은 실행하지 않고 수정안으로 제안한다.
    - backend: `cd backend && ./gradlew build`
    - frontend: `cd frontend && npm run lint:check && npm run format:check && npm run build`
-   - harness: `node --test scripts/harness/guard.test.mjs scripts/harness/scope-guard.test.mjs && node scripts/harness/sync.mjs --check`
+   - harness: `node --test scripts/harness/*.test.mjs && node scripts/harness/sync.mjs --check`
 
 ## 자주 나오는 원인
 

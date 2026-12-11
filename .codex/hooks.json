@@ -1,5 +1,5 @@
 {
-  "description": "FairPlay 하네스: 보호 브랜치·테스트·마이그레이션·.env 보호, 작업 종료 시 포맷. 스크립트는 Claude Code와 공용 (scripts/harness)",
+  "description": "FairPlay 하네스: 보호 브랜치·테스트·마이그레이션·.env 보호, 에이전트 수정 범위 검사, 작업 종료 시 포맷. 스크립트는 Claude Code와 공용 (scripts/harness)",
   "hooks": {
     "PreToolUse": [
       {
@@ -22,6 +22,30 @@
             "command": "node \"$(git rev-parse --show-toplevel)/scripts/harness/format-on-stop.mjs\"",
             "timeout": 180,
             "statusMessage": "바뀐 파일 포맷"
+          }
+        ]
+      }
+    ],
+    "SubagentStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$(git rev-parse --show-toplevel)/scripts/harness/agent-scope-check.mjs\" start --tool codex",
+            "timeout": 30,
+            "statusMessage": "에이전트 시작 상태 저장"
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$(git rev-parse --show-toplevel)/scripts/harness/agent-scope-check.mjs\" stop --tool codex",
+            "timeout": 30,
+            "statusMessage": "에이전트 수정 범위 검사"
           }
         ]
       }
