@@ -1,8 +1,10 @@
 name: pr-title
 
 # squash merge라 PR 제목이 develop의 커밋 메시지가 된다. 형식: {type}({scope}): {설명}
+# pull_request_target은 public 레포에서 GitHub가 기본으로 막고, 포크 PR에 쓰기 토큰을 주므로 쓰지 않는다.
+# 제목만 읽으면 되므로 pull_request로 충분하다.
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, edited, synchronize, reopened]
 
 permissions:
