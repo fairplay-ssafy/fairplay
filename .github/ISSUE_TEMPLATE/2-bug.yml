@@ -1,0 +1,80 @@
+name: 버그
+description: 기대와 다르게 동작하는 것을 알려요
+title: "fix(scope): "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        재현 절차가 있으면 고치기가 훨씬 쉬워요. 정합성이 깨지는 버그(초과 예약, 중복·누락 배정, 이중 확정)는 가장 먼저 처리해요.
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: 영역
+      options:
+        - Backend
+        - Frontend
+        - Infra / CI
+    validations:
+      required: true
+
+  - type: dropdown
+    id: severity
+    attributes:
+      label: 심각도
+      options:
+        - 정합성 깨짐 (자리·한도·배정·결제 수치가 맞지 않음)
+        - 기능 동작 안 함
+        - 화면·문구 오류
+        - 기타
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: 재현 절차
+      placeholder: |
+        1. 민수 계정으로 로그인
+        2. 응봉공원 테니스장 12/5 18:00 슬롯 [예약]
+        3. 테스트 결제창에서 "응답 지연" 선택 후 10분 대기
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: 기대한 결과
+      description: 명세서·API 명세·와이어프레임의 어느 부분과 다른지도 적어 주세요
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: 실제 결과
+    validations:
+      required: true
+
+  - type: textarea
+    id: evidence
+    attributes:
+      label: 로그 · 데이터
+      description: 관련 id(reservationId, paymentId, eventId), 서버 로그, 정합성 검사 쿼리(docs/erd.md) 결과, 스크린샷
+      render: shell
+
+  - type: input
+    id: env
+    attributes:
+      label: 환경
+      placeholder: "local / demo profile, 브랜치 develop (abc1234), Chrome"
+
+  - type: textarea
+    id: done
+    attributes:
+      label: 완료 조건
+      value: |
+        - [ ] 원인 파악 후 PR 본문에 적기
+        - [ ] 같은 버그를 잡는 테스트 추가
+        - [ ] 

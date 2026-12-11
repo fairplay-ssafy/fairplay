@@ -1,0 +1,42 @@
+name: frontend
+
+# 브랜치 보호의 필수 체크라서 경로 필터 없이 모든 PR에서 돈다.
+on:
+  pull_request:
+    branches: [develop, main]
+  push:
+    branches: [develop, main]
+
+concurrency:
+  group: frontend-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  frontend:
+    name: frontend
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - run: npm ci
+
+      - name: Lint (oxlint + ESLint)
+        run: npm run lint:check
+
+      - name: Format check (Prettier)
+        run: npm run format:check
+
+      - name: Type check and build
+        run: npm run build

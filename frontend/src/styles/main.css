@@ -1,0 +1,18 @@
+@import 'tailwindcss';
+@import './tokens.css';
+
+html,
+body {
+  margin: 0;
+  font-family: var(--fp-font-family);
+  color: var(--fp-text-primary);
+  background: var(--fp-bg-subtle);
+}
+
+/* 360px 모바일 기준. 넓은 화면(발표)에서는 모바일 폭으로 가운데 정렬 */
+#app {
+  max-width: 480px;
+  min-height: 100vh;
+  margin: 0 auto;
+  background: var(--fp-bg-default);
+}

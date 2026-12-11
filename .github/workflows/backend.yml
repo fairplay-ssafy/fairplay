@@ -1,0 +1,47 @@
+name: backend
+
+# 브랜치 보호의 필수 체크라서 경로 필터 없이 모든 PR에서 돈다.
+# (경로 필터를 걸면 backend를 안 건드린 PR에서 체크가 생기지 않아 merge가 막힌다)
+on:
+  pull_request:
+    branches: [develop, main]
+  push:
+    branches: [develop, main]
+
+concurrency:
+  group: backend-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: backend
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Format check (google-java-format)
+        run: ./gradlew spotlessCheck
+
+      - name: Build and test (Testcontainers MySQL · Kafka)
+        run: ./gradlew build
+
+      - name: Upload test report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-test-report
+          path: backend/build/reports/tests/test
+          retention-days: 7

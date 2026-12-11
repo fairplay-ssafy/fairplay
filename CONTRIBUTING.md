@@ -1,0 +1,82 @@
+# 기여 가이드
+
+사람용 작업 흐름이다. AI 도구용 규칙은 [`AGENTS.md`](./AGENTS.md)에 있고, 전체 컨벤션은 Notion 「개발 컨벤션 (Git · 코드 · AI)」에 있다.
+
+## 1. 로컬 실행
+
+필요한 것: JDK 21, Node 22.18 이상(또는 24), Docker.
+
+```bash
+cp .env.example .env
+docker compose up -d                 # MySQL 8 (3306) · Kafka (9092)
+
+cd backend && ./gradlew bootRun      # http://localhost:8080, Swagger: /swagger-ui.html
+cd frontend && npm ci && npm run dev # http://localhost:5173
+```
+
+DB 스키마는 앱이 뜰 때 Flyway가 만든다 (`backend/src/main/resources/db/migration`).
+
+## 2. 작업 흐름
+
+```
+이슈 만들기 → develop에서 브랜치 → 작업 → PR (base: develop) → 리뷰 1명 승인 + CI 통과 → squash merge
+```
+
+1. **이슈**: 이슈 템플릿을 골라 만든다. 완료 조건을 체크리스트로 적는다. 이슈 1개 = PR 1개, 변경은 약 400줄 이내.
+2. **브랜치**: `develop`에서 `{type}/{이슈번호}-{짧은-설명}`
+   ```bash
+   git switch develop && git pull
+   git switch -c feat/12-reservation-hold
+   ```
+3. **커밋**: 브랜치 안 커밋은 자유롭게. 최종 기록은 PR 제목이다.
+4. **PR**: 제목은 `{type}({scope}): {한국어 설명}`, 본문 첫 줄 `Closes #12`. 템플릿의 "왜 이렇게 했는지"는 직접 쓴다.
+5. **merge**: 승인 1명 + CI 통과 후 작성자가 squash merge. 브랜치는 자동 삭제된다.
+
+| type | 쓰는 때 |
+| --- | --- |
+| `feat` | 새 기능 |
+| `fix` | 버그 수정 |
+| `refactor` | 동작 변화 없는 구조 개선 |
+| `test` | 테스트 추가·수정 |
+| `docs` | 문서 (`docs/`를 바꾸면 3명 모두 확인) |
+| `chore` | 빌드·설정·의존성·CI |
+| `release` | `develop` → `main` 릴리스 PR에서만 |
+
+scope: `reservation` `waitlist` `payment` `slot` `facility` `user` `notification` `favorite` `outbox` `metric` `fe` `infra` `docs`
+
+## 3. 브랜치와 릴리스
+
+| 브랜치 | 역할 | 보호 |
+| --- | --- | --- |
+| `main` | 배포·시연용. 릴리스 PR로만 바뀜 | 직접 push·force push 금지, 승인 1명 + CI |
+| `develop` | 기본 브랜치. 모든 작업 PR의 대상 | 직접 push·force push 금지, 승인 1명 + CI |
+
+- 작업 → `develop`: **squash merge**
+- `develop` → `main`: **merge commit** (squash하면 두 브랜치 이력이 갈라져 다음 릴리스에서 충돌이 난다)
+- 릴리스 PR은 `release` 템플릿으로 만든다: PR을 만들 때 URL 끝에 `?template=release.md`를 붙이거나, 브랜치 비교 화면에서 `develop` → `main`을 고르고 템플릿 내용을 붙여 넣는다.
+- 태그: D5 중간 점검 `v0.1.0`, D10 최종 시연 전 `v1.0.0`
+- 긴급 수정은 hotfix 브랜치 없이 `develop`에서 고친 뒤 다시 릴리스 PR
+
+## 4. 리뷰 기준
+
+리뷰어는 아래를 본다. 정합성 항목은 하나라도 어기면 승인하지 않는다.
+
+- [ ] 완료 조건을 모두 만족하는가
+- [ ] 정원·상태 변경이 조건부 UPDATE인가 (읽기-수정-쓰기 없음)
+- [ ] 기한 판정이 DB `NOW(6)`인가
+- [ ] 상태 변경과 `status_history`, `outbox`, 알림이 같은 트랜잭션인가
+- [ ] 트랜잭션 안에서 Kafka·HTTP를 직접 호출하지 않는가
+- [ ] 응답이 `ApiResponse`이고 오류 코드가 명세에 있는 것인가
+- [ ] 정합성 코드에 Testcontainers 통합 테스트가 있는가
+- [ ] 작성자가 "왜 이렇게 했는지"를 설명할 수 있는가
+
+## 5. AI를 쓸 때
+
+- AI에게 이슈 번호를 주고 시작한다. 예: "#12 이슈 처리해 줘". "예약 기능 만들어 줘"처럼 넓은 요청은 피한다.
+- AI가 테이블·오류 코드·이벤트·API 경로를 새로 만들자고 하면 혼자 정하지 말고 팀 채널에 올린다. 결정되면 `docs/`부터 고친다. 설계 결정이면 Notion 기술 기록 DB에도 남긴다.
+- PR의 "왜 이렇게 했는지"는 AI 답을 붙여 넣지 말고 직접 쓴다. 면접에서 설명해야 하는 부분이다.
+- AI가 테스트를 지우거나 끄려고 하면 멈추게 한다.
+
+## 6. 비밀값
+
+`.env`, 키 파일, DB 접속 정보는 커밋하지 않는다. 이 레포는 public이고, 한 번 커밋하면 지워도 이력에 남는다. 실수로 커밋했다면 바로 팀에 알리고 그 값을 폐기·교체한다.

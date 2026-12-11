@@ -1,0 +1,45 @@
+name: pr-title
+
+# squash merge라 PR 제목이 develop의 커밋 메시지가 된다. 형식: {type}({scope}): {설명}
+on:
+  pull_request_target:
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  pull-requests: read
+
+jobs:
+  pr-title:
+    name: pr-title
+    runs-on: ubuntu-latest
+    steps:
+      - uses: amannn/action-semantic-pull-request@v5
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          types: |
+            feat
+            fix
+            refactor
+            test
+            docs
+            chore
+            release
+          scopes: |
+            reservation
+            waitlist
+            payment
+            slot
+            facility
+            user
+            notification
+            favorite
+            outbox
+            metric
+            fe
+            infra
+            docs
+            ci
+          requireScope: false
+          # 설명은 한국어로 쓰므로 영문 소문자 시작 규칙은 끈다
+          subjectPattern: ^.+$

@@ -1,0 +1,54 @@
+name: 기준 문서 변경 제안
+description: API 경로·오류 코드·테이블·상태값·이벤트·정책값을 새로 만들거나 바꿔요
+title: "docs: "
+labels: ["docs-change"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        코드보다 기준 문서(`docs/`)가 먼저예요. 이 이슈의 PR이 **3명 모두 확인 후 merge**된 뒤에 코드를 바꿔요.
+        AI가 "새 오류 코드·컬럼·이벤트가 필요하다"고 하면 이 템플릿으로 올려 주세요.
+
+  - type: checkboxes
+    id: targets
+    attributes:
+      label: 바꿀 문서
+      options:
+        - label: docs/api-spec.md (경로, 요청·응답, 오류 코드)
+        - label: docs/schema.sql · docs/erd.md (테이블, 컬럼, 상태값, 제약) → Flyway 마이그레이션 필요
+        - label: docs/events.md (이벤트 타입, payload) → outbox CHECK 제약도 변경
+        - label: docs/requirements.md (범위, 정책값)
+
+  - type: textarea
+    id: change
+    attributes:
+      label: 변경 전 → 변경 후
+      placeholder: |
+        - 오류 코드 추가: `SLOT_CLOSED` 409 "운영하지 않는 시간이에요"
+        - 지금은 INVALID_STATE 하나로 처리 중
+    validations:
+      required: true
+
+  - type: textarea
+    id: reason
+    attributes:
+      label: 이유
+      description: 왜 기존 정의로는 안 되는지, 다른 방법은 없는지
+    validations:
+      required: true
+
+  - type: textarea
+    id: impact
+    attributes:
+      label: 영향 받는 코드 · 화면
+      placeholder: "ErrorCode enum, 프론트 api/types.ts, FACILITY 토스트 문구"
+
+  - type: textarea
+    id: done
+    attributes:
+      label: 완료 조건
+      value: |
+        - [ ] docs/ 수정 PR merge (3명 확인)
+        - [ ] Notion 사본 반영
+        - [ ] 설계 결정이면 Notion 기술 기록 DB에 기록
+        - [ ] 코드 반영 이슈 생성

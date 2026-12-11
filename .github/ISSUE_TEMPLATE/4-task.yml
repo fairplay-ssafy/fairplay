@@ -1,0 +1,42 @@
+name: 기술 작업
+description: 기능이 아닌 작업 — 인프라, CI, 설정, 의존성, seed 데이터, 개발 도구
+title: "chore(scope): "
+labels: ["task"]
+body:
+  - type: dropdown
+    id: kind
+    attributes:
+      label: 종류
+      options:
+        - 인프라 (Docker Compose, Kafka, MySQL)
+        - CI / 레포 설정
+        - 의존성 추가·변경
+        - seed 데이터 · 공공데이터 변환
+        - 설정 · profile
+        - 기타
+    validations:
+      required: true
+
+  - type: textarea
+    id: goal
+    attributes:
+      label: 무엇을, 왜
+    validations:
+      required: true
+
+  - type: textarea
+    id: impact
+    attributes:
+      label: 팀원에게 미치는 영향
+      description: 로컬 환경을 다시 세팅해야 하는지, 새 환경 변수가 생기는지 등
+      placeholder: "docker compose down -v 후 다시 올려야 함 / .env에 KAFKA_BOOTSTRAP_SERVERS 추가"
+
+  - type: textarea
+    id: done
+    attributes:
+      label: 완료 조건
+      value: |
+        - [ ] 
+        - [ ] README · CONTRIBUTING · .env.example에 바뀐 점 반영
+    validations:
+      required: true

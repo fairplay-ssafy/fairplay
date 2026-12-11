@@ -1,0 +1,36 @@
+name: 리팩터링
+description: 동작은 그대로 두고 구조를 개선해요
+title: "refactor(scope): "
+labels: ["refactor"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: 지금 문제
+      description: 어떤 코드가 왜 불편하거나 위험한지
+    validations:
+      required: true
+
+  - type: textarea
+    id: plan
+    attributes:
+      label: 바꿀 방향
+    validations:
+      required: true
+
+  - type: textarea
+    id: safety
+    attributes:
+      label: 동작이 그대로인지 확인하는 방법
+      description: 어떤 기존 테스트가 이를 보장하는지. 없으면 먼저 테스트를 추가해요
+    validations:
+      required: true
+
+  - type: textarea
+    id: done
+    attributes:
+      label: 완료 조건
+      value: |
+        - [ ] 기존 테스트 모두 통과 (테스트 삭제·수정 없이)
+        - [ ] API 응답·DB 스키마 변화 없음
+        - [ ] 

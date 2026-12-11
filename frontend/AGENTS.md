@@ -1,0 +1,53 @@
+# frontend — AI 작업 가이드
+
+루트 `AGENTS.md`의 규칙에 더해 아래를 따른다. 화면 문구·배치는 Figma Wireframes V2가 기준이다 (이슈 본문에 옮겨 적는다).
+
+## 디렉터리
+
+```
+src/
+├── api/            client.ts(axios 인스턴스 1개), 도메인별 호출 함수(reservation.ts …), types.ts
+├── components/
+│   ├── common/     Figma 공통 컴포넌트: StatusBadge, TimerChip, QueueBadge, SlotCard, NotificationItem …
+│   └── {domain}/   한 화면군에서만 쓰는 컴포넌트
+├── views/          라우트 단위 화면: ReservationDetailView.vue
+├── stores/         Pinia: useAuthStore, useNotificationStore
+├── composables/    useCountdown, usePolling
+├── router/
+├── constants/      statusLabels.ts (상태값 → 화면 문구)
+└── styles/         tokens.css (--fp-* 디자인 토큰), main.css
+```
+
+## 이름
+
+| 대상 | 규칙 | 예 |
+| --- | --- | --- |
+| 컴포넌트 | PascalCase, 두 단어 이상, Figma 컴포넌트 이름 그대로 | `TimerChip.vue` |
+| 화면 | `{이름}View.vue` | `WaitlistView.vue` |
+| composable | `use{이름}.ts` | `useCountdown.ts` |
+| store | `use{이름}Store` | `useAuthStore` |
+| API 함수 | 동사 + 대상 | `createReservation`, `getMyWaitlists` |
+| 타입 | PascalCase, 필드는 API 명세 그대로 | `ReservationResponse` |
+
+## 규칙
+
+- 모든 컴포넌트는 `<script setup lang="ts">`. Options API를 쓰지 않는다.
+- API 호출은 `src/api`의 함수로만 한다. 컴포넌트·store에서 axios를 직접 import하지 않는다.
+- 모든 응답은 `ApiResponse<T>`이고, api 함수는 `unwrap()`으로 `data`를 꺼내 `T`를 반환한다.
+- 실패는 `ApiError`로 온다. 화면에는 `error.message`를 그대로 보여 주고, 분기는 `error.code`로만 한다. 프론트에서 오류 문구를 새로 만들지 않는다.
+- 상태값(`HELD` 등)을 화면 문구로 바꾸는 일은 `constants/statusLabels.ts`에서만 한다.
+- 남은 시간은 `useCountdown`(X-Server-Time 보정)으로 보여 준다. 0이 되면 서버 상태를 다시 조회하고, 만료 판단은 서버 응답을 따른다.
+- 색·간격·모서리는 `var(--fp-*)` 토큰만 쓴다. hex 값을 컴포넌트에 직접 쓰지 않는다. 360px 모바일 기준으로 만든다.
+- polling(10초)은 탭이 백그라운드에서 돌아오면(`visibilitychange`) 즉시 다시 조회한다.
+- 요청 중에는 버튼을 비활성화한다 (중복 클릭 방지).
+- `any` 금지, `// @ts-ignore` 금지.
+
+## 명령어
+
+```bash
+npm run dev           # http://localhost:5173 (/api → localhost:8080 프록시)
+npm run lint:check    # oxlint + ESLint
+npm run format        # Prettier 적용
+npm run format:check
+npm run build         # vue-tsc 타입 검사 + 빌드
+```

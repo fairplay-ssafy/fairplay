@@ -1,0 +1,114 @@
+name: 기능 개발
+description: 요구사항 명세서의 기능 하나를 구현해요 (API, 화면, 또는 둘 다)
+title: "feat(scope): "
+labels: ["feature"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        이슈 1개 = PR 1개, 변경은 약 400줄 이내가 기준이에요. 크면 나눠 주세요.
+        AI로 작업할 사람은 이 이슈 번호를 그대로 AI에게 주면 돼요 (예: "#12 이슈 처리해 줘"). 그래서 **완료 조건을 구체적으로** 적어 주세요.
+        제목 예: `feat(reservation): 선착순 임시 예약(HOLD) 생성 API`
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: 영역
+      options:
+        - Backend
+        - Frontend
+        - Backend + Frontend
+    validations:
+      required: true
+
+  - type: dropdown
+    id: priority
+    attributes:
+      label: 우선순위
+      description: Should는 D5 컷 라인(승계 사이클 완주)을 통과해야 진행해요
+      options:
+        - Must
+        - Should
+        - 선택
+    validations:
+      required: true
+
+  - type: input
+    id: requirement
+    attributes:
+      label: 관련 요구사항
+      description: docs/requirements.md 섹션 번호와 Figma 화면 ID
+      placeholder: "2-4 선착순 임시 예약 / FACILITY-b, FACILITY-d, PAY-a"
+    validations:
+      required: true
+
+  - type: textarea
+    id: goal
+    attributes:
+      label: 무엇을, 왜
+      description: 사용자 입장에서 무엇이 가능해지는지 1~3줄
+      placeholder: |
+        마감 전 슬롯에서 [예약]을 누르면 10분짜리 임시 예약이 잡히고 결제 화면으로 넘어간다.
+        결제 실패 한 번에 자리를 잃는 문제(PAS 1)를 막기 위한 첫 단계다.
+    validations:
+      required: true
+
+  - type: textarea
+    id: spec
+    attributes:
+      label: 상세 동작
+      description: 명세서·와이어프레임에서 이 이슈에 필요한 부분을 옮겨 적어 주세요. 화면 문구는 와이어프레임 그대로 적어요.
+      placeholder: |
+        - `UPDATE slot SET remaining = remaining - 1 WHERE id = ? AND remaining > 0` 결과가 1이면 HELD 예약 생성
+        - 0이면 409 SLOT_FULL + data.waitingCount
+        - 같은 날 활성 예약이 있으면 409 DAILY_LIMIT_EXCEEDED
+        - 같은 슬롯에 진행 중인 내 예약이 있으면 새로 만들지 않고 그 예약을 200으로 반환
+    validations:
+      required: true
+
+  - type: textarea
+    id: api
+    attributes:
+      label: API · 데이터
+      description: 사용하는 API 경로(docs/api-spec.md), 테이블, 이벤트. 해당 없으면 비워 두세요
+      placeholder: |
+        - POST /api/reservations { slotId } → 201 / 200
+        - 테이블: users(FOR UPDATE), slot, reservation, status_history
+
+  - type: textarea
+    id: done
+    attributes:
+      label: 완료 조건
+      description: 체크리스트로 적어 주세요. 리뷰어는 이 목록으로 확인해요
+      value: |
+        - [ ] 
+        - [ ] 
+        - [ ] 테스트 추가 (정합성 코드면 Testcontainers 통합 테스트)
+        - [ ] `./gradlew build` / `npm run build` 통과
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: consistency
+    attributes:
+      label: 정합성 체크 (해당하는 것만)
+      description: 하나라도 해당하면 리뷰 때 CONTRIBUTING.md 4. 리뷰 기준을 꼭 확인해요
+      options:
+        - label: 정원(remaining, pending_assignment)이나 예약·대기·결제 상태를 바꾼다 → 조건부 UPDATE
+        - label: 결제 기한·만료를 판정한다 → DB NOW(6)
+        - label: 1인 한도·대기 3건을 검사한다 → users 행 FOR UPDATE
+        - label: 이벤트를 발행하거나 소비한다 → Outbox / Inbox
+        - label: 상태 변경 이력을 남긴다 → 같은 트랜잭션의 status_history
+
+  - type: textarea
+    id: out-of-scope
+    attributes:
+      label: 이번에 하지 않는 것
+      description: 범위를 좁히기 위해 일부러 뺀 것. AI가 범위를 넘지 않게 해 줘요
+      placeholder: "결제 API는 #15에서. 화면은 #13에서."
+
+  - type: textarea
+    id: refs
+    attributes:
+      label: 참고
+      description: Figma 링크, 관련 이슈, Notion 기술 기록

@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 개발 컨벤션 (Notion)
+    url: https://app.notion.com/42413ef8bfdd81dcab3bc60fd23e9de7
+    about: 브랜치·커밋·PR·코드·AI 사용 규칙
+  - name: 기준 문서 (docs/)
+    url: https://github.com/fairplay-ssafy/fairplay/tree/develop/docs
+    about: API 명세, ERD·스키마, 이벤트, 요구사항 요약

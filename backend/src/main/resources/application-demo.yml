@@ -1,0 +1,4 @@
+# 시연 모드: HOLD 기한을 줄여 만료·승계 흐름을 발표 시간 안에 보여 준다
+fairplay:
+  hold:
+    minutes: 1

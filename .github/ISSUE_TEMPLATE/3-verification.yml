@@ -1,0 +1,57 @@
+name: 정합성 · 성능 검증
+description: 불변식을 깨뜨리는 시나리오(동시성, 장애 주입, 경합)를 테스트하거나 수치를 측정해요
+title: "test(scope): "
+labels: ["test"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        FairPlay의 핵심은 "장애를 넣어도 수치가 0건"임을 증명하는 거예요. 이 이슈의 결과는 README와 발표 자료에 그대로 들어가요.
+
+  - type: dropdown
+    id: kind
+    attributes:
+      label: 검증 종류
+      options:
+        - 동시성 (같은 슬롯 동시 요청)
+        - 장애 주입 (중복 수신, 발행 전 다운, Kafka 중단)
+        - 결제-만료 경합 · 늦은 결제
+        - 성능 측정 (k6, p95)
+        - 동기 vs EDA 비교
+    validations:
+      required: true
+
+  - type: textarea
+    id: invariant
+    attributes:
+      label: 확인할 불변식 · 목표 수치
+      description: docs/requirements.md 6. 비기능, docs/erd.md 정합성 검사 쿼리에서 골라 주세요
+      placeholder: |
+        - capacity = remaining + pending_assignment + 활성 예약 수 (검사 쿼리 ①이 0행)
+        - 같은 이벤트 2번 수신 시 중복 배정 0건
+    validations:
+      required: true
+
+  - type: textarea
+    id: scenario
+    attributes:
+      label: 시나리오 · 조건
+      description: 데이터 크기, 동시 요청 수, 반복 횟수, 주입할 장애
+      placeholder: "정원 1 슬롯에 20개 스레드가 동시에 POST /api/reservations, 100회 반복"
+    validations:
+      required: true
+
+  - type: textarea
+    id: method
+    attributes:
+      label: 측정 방법
+      placeholder: "Testcontainers 통합 테스트 + ExecutorService/CountDownLatch, 끝에 검사 쿼리 실행"
+
+  - type: textarea
+    id: done
+    attributes:
+      label: 완료 조건
+      value: |
+        - [ ] 테스트 코드 또는 k6 스크립트 커밋
+        - [ ] 결과 수치를 PR 본문에 표로 기록
+        - [ ] 기대와 다르면 버그 이슈 생성

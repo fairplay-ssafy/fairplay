@@ -1,0 +1,53 @@
+/*
+ * FairPlay 디자인 토큰 (Figma 「FairPlay Design System」 변수 → var(--fp-*))
+ * - 색은 이 파일의 변수만 쓴다. 컴포넌트에 hex 값을 직접 쓰지 않는다.
+ * - 브랜드 색(Indigo 500 #5B4FE0)과 간격·모서리는 디자인 시스템 v0.1 기준이다.
+ * - 상태 색(amber·green·gray·red)의 정확한 값은 Figma Primitives에서 옮겨 와 갱신한다.
+ */
+:root {
+  /* brand */
+  --fp-brand-primary: #5b4fe0;
+  --fp-brand-on-primary: #ffffff;
+
+  /* text · bg · border */
+  --fp-text-primary: #191f28;
+  --fp-text-secondary: #4e5968;
+  --fp-text-tertiary: #8b95a1;
+  --fp-bg-default: #ffffff;
+  --fp-bg-subtle: #f4f5f7;
+  --fp-border-default: #e5e8eb;
+
+  /* status: HELD(결제 대기) · CONFIRMED(확정) · CANCELLED(취소) · EXPIRED(만료) */
+  --fp-status-pending-bg: #fff7e6;
+  --fp-status-pending-fg: #b45309;
+  --fp-status-confirmed-bg: #ecfdf3;
+  --fp-status-confirmed-fg: #047857;
+  --fp-status-cancelled-bg: #f2f4f6;
+  --fp-status-cancelled-fg: #4e5968;
+  --fp-status-expired-bg: #fef2f2;
+  --fp-status-expired-fg: #b91c1c;
+
+  /* spacing: 0 2 4 8 12 16 20 24 32 40 */
+  --fp-space-0: 0;
+  --fp-space-2: 2px;
+  --fp-space-4: 4px;
+  --fp-space-8: 8px;
+  --fp-space-12: 12px;
+  --fp-space-16: 16px;
+  --fp-space-20: 20px;
+  --fp-space-24: 24px;
+  --fp-space-32: 32px;
+  --fp-space-40: 40px;
+
+  /* radius */
+  --fp-radius-sm: 6px;
+  --fp-radius-md: 10px;
+  --fp-radius-lg: 16px;
+  --fp-radius-xl: 20px;
+  --fp-radius-full: 9999px;
+
+  /* font */
+  --fp-font-family:
+    'Pretendard', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR',
+    sans-serif;
+}
