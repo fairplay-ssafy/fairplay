@@ -33,7 +33,7 @@ cd frontend && npm ci && npm run lint:check && npm run format:check && npm run b
 
 ## 작업 순서
 
-1. 이슈의 **완료 조건**과 관련 기준 문서를 먼저 읽는다. 이슈 작업을 시작할 때는 `start-issue` 스킬을, PR을 만들 때는 `open-pr` 스킬을 쓴다 (`.agents/skills`), 사용법은 `HARNESS.md`).
+1. 이슈의 **완료 조건**과 관련 기준 문서를 먼저 읽는다. 이슈 작업을 시작할 때는 `start-issue` 스킬을, PR을 만들 때는 `open-pr` 스킬을 쓴다 (`.agents/skills`, 사용법은 `HARNESS.md`).
 2. 비슷한 기존 코드를 찾아 같은 모양으로 만든다. 정합성 코드는 아래 레퍼런스를 따른다.
    - 조건부 UPDATE + 동시성 테스트: `backend/.../reservation/` (레퍼런스 구현 PR에서 추가)
    - Outbox → Kafka → Inbox: `backend/.../event/` (레퍼런스 구현 PR에서 추가)
