@@ -85,6 +85,45 @@ test('파일 명령·리다이렉트: 범위로 판정', () => {
   allowed(bash('mkdir -p /tmp/x && echo hi > /tmp/x/a'), reviewer);
 });
 
+test('sed -i: BSD·GNU 형식은 스크립트가 아니라 실제 파일로 판정 (#94)', () => {
+  const inTest = 'src/test/java/com/fairplay/X.java';
+  // BSD(macOS) `-i ''`와 GNU `-i`: 범위 안 파일은 허용
+  allowed(bash(`cd backend && sed -i '' 's/a/b/' ${inTest}`), tester);
+  allowed(bash(`cd backend && sed -i 's/a/b/' ${inTest}`), tester);
+  allowed(bash(`cd backend && sed -i "" 's/a/b/' ${inTest}`), tester);
+  allowed(bash(`cd backend && sed -i '' -e 's/a/b/' ${inTest}`), tester);
+  allowed(bash(`cd backend && sed -i -e 's/a/b/' -e 's/c/d/' ${inTest}`), tester);
+  allowed(bash(`cd backend && sed -i.bak 's/a/b/' ${inTest}`), tester);
+  allowed(bash(`cd backend && sed -E -i '' 's/a/b/' ${inTest}`), tester);
+  allowed(bash(`cd backend && sed --in-place=.bak --expression='s/a/b/' ${inTest}`), tester);
+  allowed(bash(`cd backend && sed -i -- 's/a/b/' ${inTest}`), tester);
+  // 같은 형식이라도 범위 밖 파일은 계속 막음
+  blocked(bash("cd backend && sed -i '' 's/a/b/' src/main/java/com/fairplay/X.java"), tester);
+  blocked(bash("cd backend && sed -i 's/a/b/' src/main/java/com/fairplay/X.java"), tester);
+  blocked(bash("cd backend && sed -i '' 's/a/b/' ../frontend/x.ts"), tester);
+  blocked(bash("cd backend && sed -i -e 's/a/b/' ../frontend/x.ts"), tester);
+  blocked(bash(`cd backend && sed -i '' 's/a/b/' ${inTest} src/main/A.java`), tester); // 파일 여러 개 중 하나라도 밖이면 막음
+  // 읽기 전용 에이전트: 레포 밖은 허용, 레포 안은 막음
+  allowed(bash("sed -i '' 's/a/b/' /tmp/x"), reviewer);
+  blocked(bash("sed -i '' 's/a/b/' README.md"), reviewer);
+  // BSD `-i <확장자>`는 GNU 형식과 구분할 수 없어 막는 쪽으로 둔다
+  blocked(bash(`cd backend && sed -i bak 's/a/b/' ${inTest}`), tester);
+});
+
+test('명령 분리: 따옴표 안의 | ; && 는 구분자가 아니다 (#94)', () => {
+  const inTest = 'src/test/java/com/fairplay/X.java';
+  allowed(bash(`cd backend && sed -i '' 's|a|b|' ${inTest}`), tester);
+  allowed(bash(`cd backend && sed -i 's;a;b;' ${inTest}`), tester);
+  allowed(bash(`cd backend && sed -i "s/a && b/c/" ${inTest}`), tester);
+  blocked(bash("cd backend && sed -i '' 's|a|b|' src/main/java/com/fairplay/X.java"), tester);
+  // 따옴표 밖의 구분자는 그대로 나눈다
+  blocked(bash("echo 'a|b' && rm frontend/src/a.ts"), backend);
+  blocked(bash("echo 'x;y'; echo z > docs/erd.md"), backend);
+  blocked(bash("cat a | tee x > frontend/a.ts"), backend);
+  // 따옴표가 닫히지 않으면 예전처럼 모든 구분자에서 나눠 뒤 명령도 검사한다
+  blocked(bash("echo it's && rm frontend/src/a.ts"), backend);
+});
+
 test('포맷터·설치: 영향 영역으로 판정', () => {
   allowed(bash('cd backend && ./gradlew spotlessApply build'), backend);
   allowed(bash('./gradlew spotlessApply test --tests X', '/repo/backend'), tester);

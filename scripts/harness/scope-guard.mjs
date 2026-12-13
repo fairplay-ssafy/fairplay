@@ -126,7 +126,7 @@ function checkArea(areaRel, ctx, what) {
 // ---------------------------------------------------------------- Bash
 function checkBash(command, startCwd, ctx) {
   let cwd = startCwd;
-  const parts = command.split(/&&|\|\||;|\||\n/).map((s) => s.trim()).filter(Boolean);
+  const parts = splitCommands(command);
   for (const part of parts) {
     // 리다이렉트 대상: `> file`, `>> file`, `2> file` (`2>&1`, `>/dev/null`은 제외)
     for (const m of part.matchAll(/(?:^|\s)\d?(?:>>?|&>)\s*([^\s&|;<>]+)/g)) {
@@ -217,15 +217,84 @@ function checkFileCommand(cmd, args, cwd, ctx) {
     if (reason) return reason;
   }
   if ((cmd === 'sed' || cmd === 'perl') && args.some((a) => a === '-i' || a.startsWith('-i') || a === '--in-place' || a.startsWith('--in-place='))) {
-    // 첫 번째 비옵션 인자는 스크립트(-e가 없을 때), 나머지는 파일
-    const hasE = args.includes('-e') || args.includes('--expression');
-    const files = hasE ? paths : paths.slice(1);
+    let files;
+    if (cmd === 'sed') {
+      files = sedTargets(args);
+    } else {
+      // 첫 번째 비옵션 인자는 스크립트(-e가 없을 때), 나머지는 파일
+      const hasE = args.includes('-e') || args.includes('--expression');
+      files = hasE ? paths : paths.slice(1);
+    }
     for (const p of files) {
       const reason = checkWrite(p, cwd, ctx, `${cmd} -i`);
       if (reason) return reason;
     }
   }
   return null;
+}
+
+// sed -i가 고치는 파일 목록. 인자를 순서대로 읽어 스크립트와 옵션 값을 빼고 남은 것을 파일로 본다.
+// - BSD(macOS) `-i ''`: -i 바로 뒤의 빈 인자는 백업 확장자다
+// - GNU `-i`, `-i<확장자>`, `--in-place[=확장자]`: 값을 따로 받지 않는다
+// - `-e X`, `-f X`, `--expression[=]X`, `--file[=]X`: 스크립트가 옵션으로 주어진다
+// - 그 밖에는 첫 번째 비옵션 인자가 스크립트다
+// 판정이 애매하면 파일 쪽으로 본다 (막는 쪽). 예: BSD `-i bak`은 GNU 형식으로 읽혀 스크립트가 파일로 검사된다
+function sedTargets(args) {
+  const operands = [];
+  let scriptOption = false;
+  let endOfOptions = false;
+  for (let i = 0; i < args.length; i++) {
+    const a = stripQuotes(args[i]);
+    if (endOfOptions || a === '-' || !a.startsWith('-')) {
+      operands.push(a);
+    } else if (a === '--') {
+      endOfOptions = true;
+    } else if (a === '-i') {
+      if (args[i + 1] === '') i++; // BSD 빈 확장자
+    } else if (a.startsWith('-i') || a.startsWith('--in-place')) {
+      // 확장자가 붙어 있다
+    } else if (a === '-e' || a === '-f' || a === '--expression' || a === '--file') {
+      scriptOption = true;
+      i++;
+    } else if (a.startsWith('--expression=') || a.startsWith('--file=')) {
+      scriptOption = true;
+    } else if (!a.startsWith('--')) {
+      // 묶인 짧은 옵션 (-nE, -ne 's/…/' 등): e·f 뒤의 글자나 다음 인자가 스크립트다
+      const k = a.slice(1).search(/[ef]/);
+      if (k >= 0) {
+        scriptOption = true;
+        if (k === a.length - 2) i++;
+      }
+    }
+  }
+  return scriptOption ? operands : operands.slice(1);
+}
+
+// 따옴표 밖의 &&, ||, ;, |, 줄바꿈에서만 명령을 나눈다 (sed 's|a|b|' 같은 스크립트를 자르지 않게).
+// 따옴표가 닫히지 않으면 판정이 애매하므로, 예전처럼 모든 구분자에서 나눈다 (막는 쪽)
+function splitCommands(command) {
+  const parts = [];
+  let cur = '';
+  let quote = null;
+  for (let i = 0; i < command.length; i++) {
+    const ch = command[i];
+    if (quote) {
+      if (ch === quote) quote = null;
+      cur += ch;
+    } else if (ch === '"' || ch === "'") {
+      quote = ch;
+      cur += ch;
+    } else if (ch === '\n' || ch === ';' || ch === '|' || (ch === '&' && command[i + 1] === '&')) {
+      parts.push(cur);
+      cur = '';
+      if ((ch === '|' || ch === '&') && command[i + 1] === ch) i++;
+    } else {
+      cur += ch;
+    }
+  }
+  if (quote) return command.split(/&&|\|\||;|\||\n/).map((s) => s.trim()).filter(Boolean);
+  parts.push(cur);
+  return parts.map((s) => s.trim()).filter(Boolean);
 }
 
 function checkFormatters(cmd, args, rawCmd, cwd, ctx) {
