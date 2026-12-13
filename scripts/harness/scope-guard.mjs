@@ -216,21 +216,68 @@ function checkFileCommand(cmd, args, cwd, ctx) {
     const reason = checkWrite(paths[paths.length - 1], cwd, ctx, cmd);
     if (reason) return reason;
   }
-  if ((cmd === 'sed' || cmd === 'perl') && args.some((a) => a === '-i' || a.startsWith('-i') || a === '--in-place' || a.startsWith('--in-place='))) {
-    let files;
-    if (cmd === 'sed') {
-      files = sedTargets(args);
-    } else {
-      // 첫 번째 비옵션 인자는 스크립트(-e가 없을 때), 나머지는 파일
-      const hasE = args.includes('-e') || args.includes('--expression');
-      files = hasE ? paths : paths.slice(1);
-    }
-    for (const p of files) {
-      const reason = checkWrite(p, cwd, ctx, `${cmd} -i`);
-      if (reason) return reason;
-    }
+  let inPlaceFiles = [];
+  if (cmd === 'sed' && args.some((a) => a === '-i' || a.startsWith('-i') || a === '--in-place' || a.startsWith('--in-place='))) {
+    inPlaceFiles = sedTargets(args);
+  } else if (cmd === 'perl') {
+    const perl = perlTargets(args);
+    if (perl.inPlace) inPlaceFiles = perl.files;
+  }
+  for (const p of inPlaceFiles) {
+    const reason = checkWrite(p, cwd, ctx, `${cmd} -i`);
+    if (reason) return reason;
   }
   return null;
+}
+
+// perl -i가 고치는 파일 목록 (#97). perl은 옵션 묶음을 앞에서부터 한 글자씩 읽는다 (perl 5.34로 확인).
+// - i: 묶음의 나머지가 백업 확장자다 (-pi.bak, -pie는 확장자 "e"). in-place를 켠다
+// - e, E: 나머지가 있으면 코드, 없으면 다음 인자가 코드다
+// - I: 나머지가 있으면 디렉터리, 없으면 다음 인자가 디렉터리다
+// - M m x F C D d V: 나머지를 값으로 가져간다 (다음 인자는 가져가지 않는다)
+// - l, 0: 뒤따르는 숫자만 가져가고 묶음을 계속 읽는다 (-lpi, -0777pi)
+// - 그 밖의 글자는 값 없는 플래그다 (-wpi)
+// `--`나 첫 비옵션 인자에서 옵션이 끝난다. 그 뒤는 -로 시작해도 전부 피연산자다 (perl은 `f -g`의 -g도 고친다).
+// 코드(-e)가 없으면 첫 피연산자는 스크립트 파일이고, 나머지가 대상 파일이다.
+// 판정이 애매하면 파일 쪽으로 본다 (막는 쪽)
+function perlTargets(args) {
+  let inPlace = false;
+  let hasCode = false;
+  let i = 0;
+  for (; i < args.length; i++) {
+    const a = stripQuotes(args[i]);
+    if (a === '--') {
+      i++;
+      break;
+    }
+    if (a === '-' || !a.startsWith('-')) break;
+    const s = a.slice(1);
+    let j = 0;
+    while (j < s.length) {
+      const c = s[j++];
+      if (c === 'i') {
+        inPlace = true;
+        break;
+      }
+      if (c === 'e' || c === 'E') {
+        hasCode = true;
+        if (j === s.length) i++;
+        break;
+      }
+      if (c === 'I') {
+        if (j === s.length) i++;
+        break;
+      }
+      if ('MmxFCDdV'.includes(c)) break;
+      if (c === 'l' || c === '0') {
+        const digits = c === '0' && s[j] === 'x' ? /[0-9a-fA-F]/ : /[0-7]/;
+        if (c === '0' && s[j] === 'x') j++;
+        while (j < s.length && digits.test(s[j])) j++;
+      }
+    }
+  }
+  const operands = args.slice(i).map(stripQuotes);
+  return { inPlace, files: hasCode ? operands : operands.slice(1) };
 }
 
 // sed -i가 고치는 파일 목록. 인자를 순서대로 읽어 스크립트와 옵션 값을 빼고 남은 것을 파일로 본다.
