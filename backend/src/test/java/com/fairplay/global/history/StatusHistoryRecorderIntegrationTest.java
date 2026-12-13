@@ -93,9 +93,18 @@ class StatusHistoryRecorderIntegrationTest {
                           TestStatus.HELD,
                           TestStatus.CONFIRMED,
                           null);
+                      // INSERT가 DB로 나갔는지 확인한다. JdbcTemplate은 JPA 1차 캐시를 거치지 않고,
+                      // JpaTransactionManager가 묶어 둔 같은 커넥션으로 커밋 전 행을 읽는다.
+                      statusHistoryRepository.flush();
+                      assertThat(
+                              jdbcTemplate.queryForObject(
+                                  "SELECT COUNT(*) FROM status_history WHERE target_id = 11",
+                                  Integer.class))
+                          .isEqualTo(1);
                       throw new IllegalStateException("상태 변경 실패");
                     }))
-        .isInstanceOf(IllegalStateException.class);
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessage("상태 변경 실패");
 
     assertThat(countRows()).isZero();
   }
