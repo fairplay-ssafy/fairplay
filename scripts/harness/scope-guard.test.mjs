@@ -124,6 +124,53 @@ test('명령 분리: 따옴표 안의 | ; && 는 구분자가 아니다 (#94)', 
   blocked(bash("echo it's && rm frontend/src/a.ts"), backend);
 });
 
+test('perl -i: 묶인 형식도 in-place 대상 파일로 판정 (#97)', () => {
+  const inTest = 'src/test/java/com/fairplay/X.java';
+  const outMain = 'src/main/java/com/fairplay/X.java';
+  const forms = [
+    "-pi -e 's/a/b/'",
+    "-i -pe 's/a/b/'",
+    "-i.bak -pe 's/a/b/'",
+    "-pi.bak -e 's/a/b/'",
+    "-lpi -e 's/a/b/'",
+    "-l0pi -e 's/a/b/'",
+    "-0777pi -e 's/a/b/'",
+    "-wpi -e 's/a/b/'",
+    "-pes/a/b/ -i",
+    "-pi -es/a/b/",
+    "-pi -E 's/a/b/'",
+    "-I lib -pi -e 's/a/b/'",
+    "-Mstrict -pi -e 's/a/b/'",
+    "-pi -e 's|a|b|'",
+  ];
+  for (const f of forms) {
+    allowed(bash(`cd backend && perl ${f} ${inTest}`), tester);
+    blocked(bash(`cd backend && perl ${f} ${outMain}`), tester);
+    blocked(bash(`cd backend && perl ${f} ../frontend/x.ts`), tester);
+  }
+  // -pie: i 뒤의 나머지(e)는 백업 확장자다. 첫 인자는 스크립트 파일, 그 뒤가 대상 파일
+  allowed(bash(`cd backend && perl -pie script.pl ${inTest}`), tester);
+  blocked(bash(`cd backend && perl -pie script.pl ${outMain}`), tester);
+  // 코드가 여러 개여도 파일로 보지 않는다. 코드 문자열이 경로 모양이어도 마찬가지
+  allowed(bash(`cd backend && perl -i -pe 's/a/b/' -e 's/c/d/' ${inTest}`), tester);
+  allowed(bash(`cd backend && perl -pi -e '../frontend/x' ${inTest}`), tester);
+  // 첫 파일 뒤의 인자는 -로 시작해도 대상 파일이다
+  allowed(bash("cd backend/src/test && perl -pi -e 's/a/b/' java/X.java -g"), tester); // backend/src/test/-g
+  blocked(bash(`cd backend && perl -pi -e 's/a/b/' ${inTest} -g`), tester); // backend/-g는 범위 밖
+  blocked(bash(`cd backend && perl -pi -e 's/a/b/' ${inTest} ../frontend/x.ts`), tester);
+  blocked(bash("perl -pi -e 's/a/b/' /tmp/x -../README.md"), reviewer);
+  // in-place가 아니면 읽기다
+  allowed(bash("perl -ne 'print' README.md"), reviewer);
+  allowed(bash("perl -Mstrict -ne 'print' README.md"), reviewer);
+  allowed(bash("perl -Ipi -pe 's/a/b/' README.md"), reviewer); // I의 값
+  allowed(bash("perl -I pi -pe 's/a/b/' README.md"), reviewer);
+  allowed(bash("perl -pe 's/a/b/' README.md -i"), reviewer); // 첫 파일 뒤의 -i는 옵션이 아니다
+  allowed(bash("perl -e 'print 1' -- -i"), reviewer);
+  // 읽기 전용 에이전트: 레포 밖은 허용, 레포 안은 막음
+  allowed(bash("perl -pi -e 's/a/b/' /tmp/x"), reviewer);
+  blocked(bash("perl -pi -e 's/a/b/' README.md"), reviewer);
+});
+
 test('포맷터·설치: 영향 영역으로 판정', () => {
   allowed(bash('cd backend && ./gradlew spotlessApply build'), backend);
   allowed(bash('./gradlew spotlessApply test --tests X', '/repo/backend'), tester);
