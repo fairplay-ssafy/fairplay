@@ -70,14 +70,21 @@ class StatusHistoryRecorderIntegrationTest {
     assertThat(row.get("created_at")).isNotNull();
     assertThat(row.get("updated_at")).isNotNull();
 
-    // created_at은 DB 기본값이 채우고 JPA 엔티티에도 읽혀 온다
+    // created_at은 DB 기본값이 채운다. NOW(6)과 같은 JDBC 경로로 읽어 비교한다
+    // (Hibernate는 jdbc.time_zone 설정으로 변환해 읽으므로 JVM 시간대에 따라 값이 달라질 수 있다)
+    LocalDateTime createdAt =
+        jdbcTemplate.queryForObject(
+            "SELECT created_at FROM status_history WHERE target_id = 10", LocalDateTime.class);
+    assertThat(createdAt).isAfterOrEqualTo(dbNowBefore);
+
+    // JPA 엔티티에도 읽혀 온다
     List<StatusHistory> histories =
         statusHistoryRepository.findByTargetTypeAndTargetIdOrderByIdAsc(
             HistoryTargetType.RESERVATION, 10L);
     assertThat(histories).hasSize(1);
     StatusHistory history = histories.get(0);
     assertThat(history.getStatus()).isEqualTo(StatusHistoryStatus.RECORDED);
-    assertThat(history.getCreatedAt()).isNotNull().isAfterOrEqualTo(dbNowBefore);
+    assertThat(history.getCreatedAt()).isNotNull();
   }
 
   @Test
