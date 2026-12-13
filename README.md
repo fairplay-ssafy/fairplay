@@ -26,7 +26,7 @@ cd backend && ./gradlew bootRun
 cd frontend && npm ci && npm run dev
 ```
 
-자세한 내용은 [CONTRIBUTING.md](./CONTRIBUTING.md). Apple Silicon Mac에서 Kafka가 뜨지 않으면 [CONTRIBUTING 1절](./CONTRIBUTING.md#1-로컬-실행)을 본다.
+자세한 내용은 [CONTRIBUTING.md](./CONTRIBUTING.md).
 
 ## 문서
 

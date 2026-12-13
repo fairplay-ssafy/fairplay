@@ -16,11 +16,7 @@ cd frontend && npm ci && npm run dev # http://localhost:5173
 
 DB 스키마는 앱이 뜰 때 Flyway가 만든다 (`backend/src/main/resources/db/migration`).
 
-**Apple Silicon(M1~M4) Mac**: Kafka 컨테이너가 JVM `SIGILL`로 죽는다 (`docker ps -a`에서 `fairplay-kafka`가 `Exited (1)`, `docker logs fairplay-kafka`에 `SIGILL`). `.env`에 아래 한 줄을 넣고 `docker compose up -d`를 다시 실행한다. 이미 `.env`가 있으면 이 줄만 추가하면 된다. x86에서는 넣지 않는다.
-
-```bash
-KAFKA_JAVA_TOOL_OPTIONS=-XX:UseSVE=0
-```
+Kafka 이미지가 바뀌면 `docker compose pull && docker compose up -d`로 다시 받는다. 예전 `.env`에 `KAFKA_JAVA_TOOL_OPTIONS` 줄이 있으면 지워도 된다 (Apple Silicon SIGILL 우회였고, 3.9.2부터 필요 없다).
 
 ## 2. 작업 흐름
 
