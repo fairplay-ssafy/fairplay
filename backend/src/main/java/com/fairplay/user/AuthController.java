@@ -44,7 +44,11 @@ public class AuthController {
     // 가입 트랜잭션이 커밋된 뒤 세션을 교체한다. 정식 인증 연동은 U-02에서 처리한다.
     HttpSession previousSession = servletRequest.getSession(false);
     if (previousSession != null) {
-      previousSession.invalidate();
+      try {
+        previousSession.invalidate();
+      } catch (IllegalStateException ignored) {
+        // 다른 요청이 이전 세션을 이미 무효화했으면 새 세션을 만드는 단계로 진행한다.
+      }
     }
     servletRequest.getSession(true).setAttribute("userId", response.userId());
 
