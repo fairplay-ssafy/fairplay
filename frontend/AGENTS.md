@@ -15,7 +15,7 @@ src/
 ├── composables/    useCountdown, usePolling
 ├── router/
 ├── constants/      statusLabels.ts (상태값 → 화면 문구)
-└── styles/         tokens.css (--fp-* 디자인 토큰), main.css
+└── styles/         tokens.css (--fp-* 디자인 토큰), typography.css (type-* 글자 클래스), main.css
 ```
 
 ## 이름
@@ -38,6 +38,9 @@ src/
 - 상태값(`HELD` 등)을 화면 문구로 바꾸는 일은 `constants/statusLabels.ts`에서만 한다.
 - 남은 시간은 `useCountdown`(X-Server-Time 보정)으로 보여 준다. 0이 되면 서버 상태를 다시 조회하고, 만료 판단은 서버 응답을 따른다.
 - 색·간격·모서리는 `var(--fp-*)` 토큰만 쓴다. hex 값을 컴포넌트에 직접 쓰지 않는다. 360px 모바일 기준으로 만든다.
+- 글자는 `type-*` 클래스(`type-title-m`, `type-body-s` …), 색·간격·모서리는 변수 축약 문법(`bg-(--fp-bg-default)`, `p-(--fp-space-20)`, `rounded-(--fp-radius-md)`)으로 쓴다. Tailwind 기본 색·모서리·글자 크기 클래스(`bg-gray-100`, `rounded-lg`, `text-sm`)는 쓰지 않는다.
+- 토큰에 없는 값은 새 토큰을 만들지 않고 가까운 토큰을 쓴다.
+- `--fp-text-tertiary`는 대비가 낮으므로(흰 바탕에서 2.26:1) 읽어야 하는 내용에 쓰지 않는다.
 - polling(10초)은 탭이 백그라운드에서 돌아오면(`visibilitychange`) 즉시 다시 조회한다.
 - 요청 중에는 버튼을 비활성화한다 (중복 클릭 방지).
 - `any` 금지, `// @ts-ignore` 금지.

@@ -1,0 +1,69 @@
+/*
+ * 글자 클래스 (Figma 텍스트 스타일 13개 → type-*)
+ * - 크기·줄 높이·굵기·자간을 한 번에 적용한다. 값은 tokens.css의 --fp-type-*, --fp-tracking-*에 있다.
+ * - 예: Title/M → type-title-m, Body/S Strong → type-body-s-strong
+ */
+@utility type-display-timer {
+  font: var(--fp-type-display-timer);
+  letter-spacing: var(--fp-tracking-display-timer);
+}
+
+@utility type-title-l {
+  font: var(--fp-type-title-l);
+  letter-spacing: var(--fp-tracking-title-l);
+}
+
+@utility type-title-m {
+  font: var(--fp-type-title-m);
+  letter-spacing: var(--fp-tracking-title-m);
+}
+
+@utility type-title-s {
+  font: var(--fp-type-title-s);
+  letter-spacing: var(--fp-tracking-title-s);
+}
+
+@utility type-body-l {
+  font: var(--fp-type-body-l);
+  letter-spacing: 0;
+}
+
+@utility type-body-l-strong {
+  font: var(--fp-type-body-l-strong);
+  letter-spacing: 0;
+}
+
+@utility type-body-m {
+  font: var(--fp-type-body-m);
+  letter-spacing: 0;
+}
+
+@utility type-body-m-strong {
+  font: var(--fp-type-body-m-strong);
+  letter-spacing: 0;
+}
+
+@utility type-body-s {
+  font: var(--fp-type-body-s);
+  letter-spacing: 0;
+}
+
+@utility type-body-s-strong {
+  font: var(--fp-type-body-s-strong);
+  letter-spacing: 0;
+}
+
+@utility type-caption {
+  font: var(--fp-type-caption);
+  letter-spacing: 0;
+}
+
+@utility type-caption-strong {
+  font: var(--fp-type-caption-strong);
+  letter-spacing: 0;
+}
+
+@utility type-label {
+  font: var(--fp-type-label);
+  letter-spacing: 0;
+}
