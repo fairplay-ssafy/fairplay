@@ -39,13 +39,20 @@ src/
 - 공개 화면에서 `/api/me/**`는 `useAuthStore`의 `status`가 `signedIn`일 때만 부른다. 비로그인으로 부르면 401을 받아 로그인 화면으로 이동한다.
 - 로그인에 성공하면 `markSignedIn(user)` 후 `router.replace(toSafeRedirect(router, route.query.redirect))`로 이동한다. `redirect` 값을 검사 없이 쓰지 않는다.
 - 상태값(`HELD` 등)을 화면 문구로 바꾸는 일은 `constants/statusLabels.ts`에서만 한다.
-- 남은 시간은 `useCountdown`(X-Server-Time 보정)으로 보여 준다. 0이 되면 서버 상태를 다시 조회하고, 만료 판단은 서버 응답을 따른다.
+- 남은 시간은 `useCountdown`(X-Server-Time 보정)으로 보여 준다. 0이 되면 `onExpire`에서 서버 상태를 다시 조회하고, 만료 판단은 서버 응답을 따른다. 0초 뒤에도 `HELD`로 올 수 있으므로 그 뒤의 재조회는 `usePolling`이 맡는다.
+- `useCountdown`에는 결제 기한이 살아 있는 항목(예약 `HELD`, 대기 `OFFERED`)만 `expiresAt`을 넘기고 아니면 `null`을 넘긴다. 확정 예약에도 `expiresAt`이 있어 그대로 넘기면 `onExpire`가 불린다. `onExpire`는 시각 보정으로 남은 시간이 다시 늘면 같은 기한에 또 불릴 수 있으므로 여러 번 불려도 되는 조회만 넣는다.
 - 예약 하나에 `useCountdown`은 하나만 돌리고, 그 `remainingMs`를 `TimerChip`과 큰 타이머에 함께 넘긴다. `TimerChip`은 예약 정보가 온 뒤에만 그린다 (그 전에는 0이라 "결제 기한 만료"로 보인다).
 - 색·간격·모서리는 `var(--fp-*)` 토큰만 쓴다. hex 값을 컴포넌트에 직접 쓰지 않는다. 360px 모바일 기준으로 만든다.
 - 글자는 `type-*` 클래스(`type-title-m`, `type-body-s` …), 색·간격·모서리는 변수 축약 문법(`bg-(--fp-bg-default)`, `p-(--fp-space-20)`, `rounded-(--fp-radius-md)`)으로 쓴다. Tailwind 기본 색·간격·모서리·글자 크기 클래스(`bg-gray-100`, `p-4`, `rounded-lg`, `text-sm`)는 쓰지 않는다. `type-*`에 `font-bold`·`leading-*`·`tracking-*`를 덧붙여도 적용되지 않으므로 맞는 `type-*`를 고른다.
 - 토큰에 없는 값은 새 토큰을 만들지 않고 가까운 토큰을 쓴다.
 - `--fp-text-tertiary`는 대비가 낮으므로(흰 바탕에서 2.26:1) 읽어야 하는 내용에 쓰지 않는다.
-- polling(10초)은 탭이 백그라운드에서 돌아오면(`visibilitychange`) 즉시 다시 조회한다.
+- 주기 조회는 `usePolling(fn, intervalMs, { enabled })`으로만 한다. 기본 10초는 `POLLING_INTERVAL_MS`를 쓴다. 첫 조회와 탭 복귀 시 즉시 재조회도 여기서 하므로 `onMounted`나 `visibilitychange`에서 또 부르지 않는다. 탭이 숨겨진 동안에는 멈춘다.
+- `enabled`가 거짓인 동안에는 `refresh()`와 탭 복귀에도 조회하지 않고, 마지막 `data`는 지우지 않는다. 처음부터 거짓이면 `data`와 `error`가 모두 `null`이므로 이를 로딩으로 보지 않는다. 다른 사용자의 값이 보이면 안 되는 화면은 `signedIn`일 때만 그리고, 사용자가 바뀌면 `userId`를 `:key`로 써서 새로 만든다.
+- `enabled`에서 같은 `usePolling`이 돌려준 `data`를 읽지 않는다(선언 전이라 타입 오류가 나고 실행 중에도 실패한다). 결과에 따라 멈출 때는 `const isPending = ref(true)`를 넘기고 `watch(data, …)`에서 바꾼다.
+- 공개 화면과 `AppLayout`에서 `/api/me/**`를 polling하면 `enabled`에 `signedIn` 조건을 넣는다.
+- 상태를 바꾸는 요청이 성공하면 `usePolling`의 `refresh()`를 부른다. 라우트 값만 바뀌면 화면이 재사용되므로(`/pay/:reservationId`) 이때도 `refresh()`를 부르거나 `:key`로 새로 만든다. `enabled`가 꺼질 수 있는 화면은 `refresh()`가 조회하지 않으므로 `:key`로 새로 만든다.
+- polling 실패로 토스트를 띄우지 않는다. `data`가 없을 때만 `error.message`를 보여 준다.
+- `usePolling`은 컴포넌트 `setup`에서만 부른다. store 안에서 부르면 store를 처음 쓴 화면이 사라질 때 멈춘다. 여러 화면이 함께 쓰는 값은 `AppLayout`에서 polling하고 store에 넣는다. `KeepAlive`는 지원하지 않으므로 쓰게 되면 `usePolling`부터 고친다.
 - 글자가 있는 동작 버튼(CTA·카드 버튼)은 `AppButton`을 쓴다. 아이콘 버튼·칩·탭은 `<button>`으로 만든다. Primary는 한 화면에 1개, Large는 하단 CTA, Medium은 카드 안에 쓴다. `class`로는 폭과 바깥 여백만 준다 (`w-full`, `flex-1`). 위치 고정은 감싸는 요소에 준다.
 - 요청 중에는 버튼을 비활성화한다 (중복 클릭 방지). `AppButton`에 `:loading`을 넘기면 된다. 다른 화면으로 가는 버튼은 클릭 핸들러 대신 `to`를 쓴다.
 - 토스트는 `useToastStore()`의 `success(message)`·`error(message)`로 띄운다. 자동으로 뜨지 않으므로 화면이 `error.message`를 넘긴다. `AppToast`는 `App.vue`에만 둔다. 401 `UNAUTHORIZED`는 로그인 화면으로 이동하므로 토스트를 띄우지 않는다.
