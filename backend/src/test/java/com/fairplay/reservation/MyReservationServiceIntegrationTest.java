@@ -1,17 +1,26 @@
 package com.fairplay.reservation;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.fairplay.TestcontainersConfiguration;
 import com.fairplay.global.config.ClockConfig;
+import com.fairplay.global.error.BusinessException;
+import com.fairplay.global.error.ErrorCode;
 import com.fairplay.payment.domain.PaymentStatus;
 import com.fairplay.reservation.domain.CloseReason;
 import com.fairplay.reservation.domain.ReservationStatus;
 import com.fairplay.reservation.domain.ReservationType;
+import com.fairplay.reservation.dto.ActiveReservationResponse;
+import com.fairplay.reservation.dto.MyReservationDetailResponse;
+import com.fairplay.reservation.dto.MyReservationDetailResponse.LatestPayment;
+import com.fairplay.reservation.dto.MyReservationDetailResponse.WaitlistInfo;
 import com.fairplay.reservation.dto.MyReservationListResponse;
 import com.fairplay.reservation.dto.MyReservationListResponse.Counts;
 import com.fairplay.reservation.dto.MyReservationResponse;
+import com.fairplay.reservation.dto.ReservationSlotResponse;
 import com.fairplay.reservation.dto.ReservationTab;
+import com.fairplay.waitlist.domain.WaitlistStatus;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -21,6 +30,8 @@ import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -28,8 +39,11 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
 
-/** 슬롯 시각과 기한은 DB 시각 기준으로 만들고, 실행이 느려도 흔들리지 않게 경계에서 30분 이상 떨어뜨린다. */
+/**
+ * 슬롯 시각과 기한은 DB 시각 기준으로 만들고, 실행이 느려도 흔들리지 않게 경계에서 30분 이상 떨어뜨린다. 정확한 경계는 DB 시각을 고정해 확인한다.
+ */
 @SpringBootTest
 @Import({
   TestcontainersConfiguration.class,
@@ -44,7 +58,7 @@ class MyReservationServiceIntegrationTest {
   private static final String VALID_EXPIRY = "NOW(6) + INTERVAL 1 HOUR";
   private static final String PASSED_EXPIRY = "NOW(6) - INTERVAL 30 MINUTE";
 
-  /** 앱 시계를 2020년으로 고정한다. 앱 시계로 이용 종료를 판정하면 끝난 예약도 예정으로 나와 테스트가 실패한다. */
+  /** 앱 시계를 2020년으로 고정한다. 앱 시계로 이용 종료나 취소 마감을 판정하면 지난 시각도 미래로 보여 테스트가 실패한다. */
   @TestConfiguration(proxyBeanMethods = false)
   static class FixedClockConfig {
 
@@ -57,6 +71,7 @@ class MyReservationServiceIntegrationTest {
 
   @Autowired MyReservationService myReservationService;
   @Autowired JdbcTemplate jdbcTemplate;
+  @Autowired TransactionTemplate transactionTemplate;
 
   private Long userId;
   private Long otherUserId;
@@ -70,8 +85,8 @@ class MyReservationServiceIntegrationTest {
         List.of("payment", "reservation", "waitlist", "slot", "space", "facility", "users")) {
       jdbcTemplate.update("DELETE FROM " + table);
     }
-    userId = insertUser("my-1@example.com");
-    otherUserId = insertUser("my-2@example.com");
+    userId = insertUser("my-1@example.com", "김민수");
+    otherUserId = insertUser("my-2@example.com", "이영희");
     jdbcTemplate.update(
         "INSERT INTO facility (source_key, name, area_name, lat, lng, pay_type, source_updated_at) "
             + "VALUES ('my-test', '테스트 시설', '중구', 37.5, 127.0, 'PAID', '2026-12-01')");
@@ -301,6 +316,241 @@ class MyReservationServiceIntegrationTest {
     assertPayment(ReservationTab.PAST, PaymentStatus.REFUNDED, true, 0);
   }
 
+  @Test
+  @DisplayName("상세: 확정된 선착순 예약의 모든 값을 담고 시각은 DB 값 그대로 +09:00으로 준다")
+  void mapsAllDetailFields() {
+    Long slotId = insertSlot("'2099-03-01 18:00:00'");
+    Long reservationId =
+        insertReservation(userId, slotId, "'2099-02-28 15:20:00'", "CONFIRMED", null);
+    jdbcTemplate.update(
+        "UPDATE reservation SET confirmed_at = '2099-02-28 15:12:31' WHERE id = ?", reservationId);
+    insertPayment(reservationId, "APPROVED", PRICE);
+
+    assertThat(detail(reservationId))
+        .isEqualTo(
+            new MyReservationDetailResponse(
+                reservationId,
+                "FP-TEST-0001",
+                ReservationType.NORMAL,
+                ReservationStatus.CONFIRMED,
+                "김민수",
+                new ReservationSlotResponse(
+                    slotId,
+                    facilityId,
+                    "테스트 시설",
+                    "테니스장1",
+                    OffsetDateTime.parse("2099-03-01T18:00:00+09:00"),
+                    OffsetDateTime.parse("2099-03-01T20:00:00+09:00"),
+                    PRICE),
+                OffsetDateTime.parse("2099-02-28T15:20:00+09:00"),
+                OffsetDateTime.parse("2099-02-28T15:12:31+09:00"),
+                OffsetDateTime.parse("2099-03-01T17:00:00+09:00"),
+                true,
+                null,
+                null,
+                new LatestPayment(lastId("payment"), PaymentStatus.APPROVED, PRICE),
+                null));
+  }
+
+  @Test
+  @DisplayName("상세: 같은 슬롯을 다른 사용자도 예약했으면 각자 자기 이름과 자기 예약을 받는다")
+  void returnsOwnHolderName() {
+    Long slotId = insertSlot(TOMORROW);
+    Long mine = insertReservation(userId, slotId, "CONFIRMED");
+    Long others = insertReservation(otherUserId, slotId, "CONFIRMED");
+
+    assertThat(detail(mine).holderName()).isEqualTo("김민수");
+    MyReservationDetailResponse othersDetail =
+        myReservationService.getMyReservation(otherUserId, others);
+    assertThat(othersDetail.reservationId()).isEqualTo(others);
+    assertThat(othersDetail.holderName()).isEqualTo("이영희");
+  }
+
+  @Test
+  @DisplayName("상세: 남의 예약이면 403 FORBIDDEN이다")
+  void rejectsOthersReservation() {
+    Long others = insertReservation(otherUserId, insertSlot(TOMORROW), "CONFIRMED");
+
+    assertDetailError(others, ErrorCode.FORBIDDEN);
+  }
+
+  @Test
+  @DisplayName("상세: 없는 예약이면 404 NOT_FOUND다")
+  void rejectsUnknownReservation() {
+    Long mine = insertReservation(userId, insertSlot(TOMORROW), "CONFIRMED");
+
+    assertDetailError(mine + 1, ErrorCode.NOT_FOUND);
+  }
+
+  @ParameterizedTest
+  @CsvSource({"CANCELLED, USER_CANCEL", "EXPIRED, TIMEOUT", "EXPIRED, ABANDONED"})
+  @DisplayName("상세: 끝난 예약이면 끝난 시각과 이유를 준다")
+  void returnsClosedDetail(ReservationStatus status, CloseReason closeReason) {
+    Long reservationId = insertClosed(insertSlot(TOMORROW), status.name(), closeReason.name());
+    jdbcTemplate.update(
+        "UPDATE reservation SET closed_at = '2026-12-05 16:01:02' WHERE id = ?", reservationId);
+
+    MyReservationDetailResponse detail = detail(reservationId);
+
+    assertThat(detail.status()).isEqualTo(status);
+    assertThat(detail.closeReason()).isEqualTo(closeReason);
+    assertSeoulTime(detail.closedAt(), "2026-12-05T16:01:02");
+    assertThat(detail.confirmedAt()).isNull();
+  }
+
+  @ParameterizedTest
+  @CsvSource({"90, true", "30, false"})
+  @DisplayName("상세: CONFIRMED는 이용 시작 1시간 전까지만 취소할 수 있다 (DB 시각 기준)")
+  void decidesCancellableByDbTime(int minutesBeforeStart, boolean cancellable) {
+    Long slotId = insertSlot("NOW(6) + INTERVAL %d MINUTE".formatted(minutesBeforeStart));
+    Long reservationId = insertReservation(userId, slotId, "CONFIRMED");
+
+    assertCancellable(detail(reservationId), cancellable);
+  }
+
+  @ParameterizedTest
+  @CsvSource({"08:59:59.999999, true", "09:00:00.000000, false"})
+  @DisplayName("상세: 취소 마감 1마이크로초 전에는 취소할 수 있고, 정확히 마감 시각이면 취소할 수 없다")
+  void excludesExactCancelDeadline(String time, boolean cancellable) {
+    Long reservationId =
+        insertReservation(userId, insertSlot("'2037-06-01 10:00:00'"), "CONFIRMED");
+
+    assertCancellable(detailAt("2037-06-01 " + time, reservationId), cancellable);
+  }
+
+  @ParameterizedTest
+  @CsvSource({"HELD,", "CANCELLED, USER_CANCEL", "EXPIRED, TIMEOUT"})
+  @DisplayName("상세: CONFIRMED가 아니면 시작이 많이 남아도 취소할 수 없지만 취소 마감 시각은 준다")
+  void rejectsCancelUnlessConfirmed(String status, String closeReason) {
+    Long reservationId =
+        insertReservation(userId, insertSlot(TOMORROW), VALID_EXPIRY, status, closeReason);
+
+    assertCancellable(detail(reservationId), false);
+  }
+
+  @Test
+  @DisplayName("상세: 결제가 없으면 최근 결제가 null이다. 다른 예약의 결제를 섞지 않는다")
+  void returnsNullLatestPayment() {
+    Long slotId = insertSlot(TOMORROW);
+    Long reservationId = insertHeld(userId, slotId, VALID_EXPIRY);
+    insertPayment(insertReservation(otherUserId, slotId, "CONFIRMED"), "APPROVED", PRICE);
+
+    assertThat(detail(reservationId).latestPayment()).isNull();
+  }
+
+  @ParameterizedTest
+  @CsvSource({"HELD, PENDING", "CANCELLED, REFUNDED"})
+  @DisplayName("상세: 결제를 여러 번 시도했으면 마지막 결제의 id, 상태, 실제 결제 금액을 준다")
+  void returnsLatestPayment(String reservationStatus, PaymentStatus lastStatus) {
+    Long reservationId = insertReservation(userId, insertSlot(TOMORROW), reservationStatus);
+    insertPayment(reservationId, "FAILED", PRICE);
+    insertPayment(reservationId, "FAILED", PRICE);
+    insertPayment(reservationId, lastStatus.name(), 4500);
+    Long lastPaymentId = lastId("payment");
+
+    assertThat(detail(reservationId).latestPayment())
+        .isEqualTo(new LatestPayment(lastPaymentId, lastStatus, 4500));
+  }
+
+  @ParameterizedTest
+  @CsvSource({"HELD, OFFERED", "CONFIRMED, ASSIGNED", "EXPIRED, OFFER_EXPIRED"})
+  @DisplayName("상세: 승계 예약이면 원래 대기의 id와 상태를 준다")
+  void returnsWaitlist(String status, WaitlistStatus waitlistStatus) {
+    Long slotId = insertSlot(TOMORROW);
+    Long reservationId = insertSuccession(slotId, status, waitlistStatus);
+    Long waitlistId = lastId("waitlist");
+    // 같은 슬롯의 다른 대기를 읽지 않는지 구분한다
+    jdbcTemplate.update(
+        "INSERT INTO waitlist (user_id, slot_id, status) VALUES (?, ?, 'WAITING')",
+        otherUserId,
+        slotId);
+
+    MyReservationDetailResponse detail = detail(reservationId);
+
+    assertThat(detail.type()).isEqualTo(ReservationType.SUCCESSION);
+    assertThat(detail.waitlist()).isEqualTo(new WaitlistInfo(waitlistId, waitlistStatus));
+  }
+
+  @Test
+  @DisplayName("상세: 선착순 예약이면 같은 슬롯에 내 대기 기록이 있어도 waitlist가 null이다")
+  void returnsNullWaitlistForNormal() {
+    Long slotId = insertSlot(TOMORROW);
+    jdbcTemplate.update(
+        "INSERT INTO waitlist (user_id, slot_id, status) VALUES (?, ?, 'CANCELLED')",
+        userId,
+        slotId);
+
+    assertThat(detail(insertHeld(userId, slotId, VALID_EXPIRY)).waitlist()).isNull();
+  }
+
+  @Test
+  @DisplayName("홈 카드: 내 HELD만 주고 확정·취소·만료된 예약과 남의 HELD는 뺀다")
+  void returnsOnlyMyHeldAsActive() {
+    Long slotId = insertSlot(TOMORROW);
+    Long held = insertHeld(userId, slotId, VALID_EXPIRY);
+    insertHeld(otherUserId, slotId, VALID_EXPIRY);
+    insertReservation(userId, insertSlot("NOW(6) + INTERVAL 2 DAY"), "CONFIRMED");
+    insertClosed(insertSlot("NOW(6) + INTERVAL 3 DAY"), "CANCELLED", "USER_CANCEL");
+    insertClosed(insertSlot("NOW(6) + INTERVAL 4 DAY"), "EXPIRED", "TIMEOUT");
+
+    assertThat(activeIds()).containsExactly(held);
+  }
+
+  @Test
+  @DisplayName("홈 카드: 결제 기한순으로 주고 같으면 먼저 만든 예약이 앞이다. 기한이 지난 HELD도 준다")
+  void sortsActiveIncludingPassedExpiry() {
+    String sameExpiry = "'2099-01-01 10:00:00'";
+    Long firstSame = insertHeld(userId, insertSlot("NOW(6) + INTERVAL 4 DAY"), sameExpiry);
+    Long secondSame = insertHeld(userId, insertSlot("NOW(6) + INTERVAL 3 DAY"), sameExpiry);
+    Long sooner = insertHeld(userId, insertSlot("NOW(6) + INTERVAL 5 DAY"), VALID_EXPIRY);
+    Long passed = insertHeld(userId, insertSlot("NOW(6) + INTERVAL 6 DAY"), PASSED_EXPIRY);
+
+    assertThat(activeIds()).containsExactly(passed, sooner, firstSame, secondSame);
+  }
+
+  @Test
+  @DisplayName("홈 카드: 유형, 기한, 슬롯, 슬롯 가격, 마지막 결제 상태를 준다")
+  void mapsActiveFields() {
+    Long slotId = insertSlot("'2099-03-01 18:00:00'");
+    Long reservationId = insertSuccession(slotId, "HELD", WaitlistStatus.OFFERED);
+    jdbcTemplate.update(
+        "UPDATE reservation SET expires_at = '2099-02-28 15:20:30' WHERE id = ?", reservationId);
+    insertPayment(reservationId, "FAILED", 4500);
+    insertPayment(reservationId, "PENDING", 4500);
+
+    assertThat(active())
+        .containsExactly(
+            new ActiveReservationResponse(
+                reservationId,
+                ReservationType.SUCCESSION,
+                OffsetDateTime.parse("2099-02-28T15:20:30+09:00"),
+                new ReservationSlotResponse(
+                    slotId,
+                    facilityId,
+                    "테스트 시설",
+                    "테니스장1",
+                    OffsetDateTime.parse("2099-03-01T18:00:00+09:00"),
+                    OffsetDateTime.parse("2099-03-01T20:00:00+09:00"),
+                    PRICE),
+                PRICE,
+                PaymentStatus.PENDING));
+  }
+
+  @Test
+  @DisplayName("홈 카드: 결제가 없으면 결제 상태가 null이다")
+  void returnsNullPaymentStatusAsActive() {
+    insertHeld(userId, insertSlot(TOMORROW), VALID_EXPIRY);
+
+    assertThat(active()).hasSize(1);
+    assertThat(active().get(0).latestPaymentStatus()).isNull();
+  }
+
+  @Test
+  @DisplayName("홈 카드: 결제할 예약이 없으면 빈 목록이다")
+  void returnsEmptyActive() {
+    assertThat(active()).isEmpty();
+  }
+
   /** 두 탭의 목록과 건수를 함께 확인한다. */
   private void assertTabs(List<Long> upcomingIds, List<Long> pastIds) {
     assertThat(ids(ReservationTab.UPCOMING)).as("예정 탭").isEqualTo(upcomingIds);
@@ -320,9 +570,58 @@ class MyReservationServiceIntegrationTest {
     assertThat(items.get(0).refundAmount()).isEqualTo(refundAmount);
   }
 
+  private void assertDetailError(Long reservationId, ErrorCode errorCode) {
+    assertThatThrownBy(() -> detail(reservationId))
+        .isInstanceOfSatisfying(
+            BusinessException.class, e -> assertThat(e.getErrorCode()).isEqualTo(errorCode));
+  }
+
+  private static void assertCancellable(MyReservationDetailResponse detail, boolean cancellable) {
+    assertThat(detail.cancellable()).isEqualTo(cancellable);
+    assertThat(detail.cancelDeadline()).isEqualTo(detail.slot().startAt().minusHours(1));
+  }
+
   private static void assertSeoulTime(OffsetDateTime actual, String expected) {
     assertThat(actual.toLocalDateTime()).isEqualTo(LocalDateTime.parse(expected));
     assertThat(actual.getOffset()).isEqualTo(ZoneOffset.ofHours(9));
+  }
+
+  private MyReservationDetailResponse detail(Long reservationId) {
+    return myReservationService.getMyReservation(userId, reservationId);
+  }
+
+  /**
+   * DB 시각을 now로 고정하고 상세를 읽는다.
+   *
+   * <p>SET timestamp는 그 연결에만 적용되므로 트랜잭션으로 묶어 서비스가 같은 연결을 쓰게 한다. 연결은 풀로 돌아가므로 실패해도 되돌린다.
+   */
+  private MyReservationDetailResponse detailAt(String now, Long reservationId) {
+    return transactionTemplate.execute(
+        status -> {
+          try {
+            jdbcTemplate.update("SET timestamp = UNIX_TIMESTAMP(?)", now);
+            assertThat(isDbTime(now)).as("DB 시각 고정").isTrue();
+            MyReservationDetailResponse detail = detail(reservationId);
+            assertThat(isDbTime(now)).as("조회 뒤에도 같은 연결").isTrue();
+            return detail;
+          } finally {
+            jdbcTemplate.update("SET timestamp = DEFAULT");
+            assertThat(isDbTime(now)).as("DB 시각 되돌림").isFalse();
+          }
+        });
+  }
+
+  private boolean isDbTime(String time) {
+    return jdbcTemplate.queryForObject(
+        "SELECT NOW(6) = CAST(? AS DATETIME(6))", Boolean.class, time);
+  }
+
+  private List<ActiveReservationResponse> active() {
+    return myReservationService.getActiveReservations(userId).items();
+  }
+
+  private List<Long> activeIds() {
+    return active().stream().map(ActiveReservationResponse::reservationId).toList();
   }
 
   private List<MyReservationResponse> items(ReservationTab tab) {
@@ -333,11 +632,12 @@ class MyReservationServiceIntegrationTest {
     return items(tab).stream().map(MyReservationResponse::reservationId).toList();
   }
 
-  private Long insertUser(String email) {
+  private Long insertUser(String email, String name) {
     jdbcTemplate.update(
         "INSERT INTO users (email, password_hash, name, terms_agreed_at) "
-            + "VALUES (?, 'hash', '김민수', NOW(6))",
-        email);
+            + "VALUES (?, 'hash', ?, NOW(6))",
+        email,
+        name);
     return lastId("users");
   }
 
@@ -373,6 +673,23 @@ class MyReservationServiceIntegrationTest {
 
   private Long insertClosed(Long slotId, String status, String closeReason) {
     return insertReservation(userId, slotId, PASSED_EXPIRY, status, closeReason);
+  }
+
+  private Long insertSuccession(Long slotId, String status, WaitlistStatus waitlistStatus) {
+    jdbcTemplate.update(
+        "INSERT INTO waitlist (user_id, slot_id, status) VALUES (?, ?, ?)",
+        userId,
+        slotId,
+        waitlistStatus.name());
+    jdbcTemplate.update(
+        "INSERT INTO reservation (reservation_no, user_id, slot_id, type, waitlist_id, expires_at, status) "
+            + "VALUES (?, ?, ?, 'SUCCESSION', ?, NOW(6) + INTERVAL 1 HOUR, ?)",
+        "FP-TEST-%04d".formatted(++sequence),
+        userId,
+        slotId,
+        lastId("waitlist"),
+        status);
+    return lastId("reservation");
   }
 
   /** expiresAt은 SQL 식이다. */
