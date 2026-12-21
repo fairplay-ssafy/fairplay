@@ -1,4 +1,4 @@
-import { createRouter, createWebHistory } from 'vue-router'
+import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
 
 import AppLayout from '@/components/common/AppLayout.vue'
 import AccountView from '@/views/AccountView.vue'
@@ -21,6 +21,18 @@ declare module 'vue-router' {
     tab?: 'home' | 'reservations' | 'waitlists' | 'notifications'
   }
 }
+
+/** 공통 컴포넌트 미리보기. 개발 서버에서만 등록하고 배포 빌드에는 들어가지 않는다 */
+const devRoutes: RouteRecordRaw[] = import.meta.env.DEV
+  ? [
+      {
+        path: 'dev/components',
+        name: 'dev-components',
+        component: () => import('@/views/dev/ComponentPreviewView.vue'),
+        meta: { access: 'public' },
+      },
+    ]
+  : []
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -74,6 +86,7 @@ const router = createRouter({
         { path: 'me', name: 'account', component: AccountView },
         { path: 'login', name: 'login', component: LoginView, meta: { access: 'guest' } },
         { path: 'signup', name: 'signup', component: SignupView, meta: { access: 'guest' } },
+        ...devRoutes,
       ],
     },
     { path: '/:pathMatch(.*)*', name: 'not-found', redirect: '/' },

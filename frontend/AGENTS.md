@@ -8,9 +8,9 @@
 src/
 ├── api/            client.ts(axios 인스턴스 1개), 도메인별 호출 함수(reservation.ts …), types.ts
 ├── components/
-│   ├── common/     Figma 공통 컴포넌트: StatusBadge, TimerChip, QueueBadge, SlotCard, NotificationItem …
+│   ├── common/     Figma 공통 컴포넌트: AppButton, StatusBadge, TimerChip, QueueBadge, SlotCard, NotificationItem …
 │   └── {domain}/   한 화면군에서만 쓰는 컴포넌트
-├── views/          라우트 단위 화면: ReservationDetailView.vue
+├── views/          라우트 단위 화면: ReservationDetailView.vue (dev/는 개발 서버에서만 여는 화면)
 ├── stores/         Pinia: useAuthStore, useNotificationStore
 ├── composables/    useCountdown, usePolling
 ├── router/
@@ -22,7 +22,7 @@ src/
 
 | 대상 | 규칙 | 예 |
 | --- | --- | --- |
-| 컴포넌트 | PascalCase, 두 단어 이상, Figma 컴포넌트 이름 그대로 | `TimerChip.vue` |
+| 컴포넌트 | PascalCase, 두 단어 이상, Figma 컴포넌트 이름 그대로 (한 단어면 `App`을 붙인다: Button → `AppButton`) | `TimerChip.vue` |
 | 화면 | `{이름}View.vue` | `WaitlistView.vue` |
 | composable | `use{이름}.ts` | `useCountdown.ts` |
 | store | `use{이름}Store` | `useAuthStore` |
@@ -40,12 +40,15 @@ src/
 - 로그인에 성공하면 `markSignedIn(user)` 후 `router.replace(toSafeRedirect(router, route.query.redirect))`로 이동한다. `redirect` 값을 검사 없이 쓰지 않는다.
 - 상태값(`HELD` 등)을 화면 문구로 바꾸는 일은 `constants/statusLabels.ts`에서만 한다.
 - 남은 시간은 `useCountdown`(X-Server-Time 보정)으로 보여 준다. 0이 되면 서버 상태를 다시 조회하고, 만료 판단은 서버 응답을 따른다.
+- 예약 하나에 `useCountdown`은 하나만 돌리고, 그 `remainingMs`를 `TimerChip`과 큰 타이머에 함께 넘긴다. `TimerChip`은 예약 정보가 온 뒤에만 그린다 (그 전에는 0이라 "결제 기한 만료"로 보인다).
 - 색·간격·모서리는 `var(--fp-*)` 토큰만 쓴다. hex 값을 컴포넌트에 직접 쓰지 않는다. 360px 모바일 기준으로 만든다.
 - 글자는 `type-*` 클래스(`type-title-m`, `type-body-s` …), 색·간격·모서리는 변수 축약 문법(`bg-(--fp-bg-default)`, `p-(--fp-space-20)`, `rounded-(--fp-radius-md)`)으로 쓴다. Tailwind 기본 색·간격·모서리·글자 크기 클래스(`bg-gray-100`, `p-4`, `rounded-lg`, `text-sm`)는 쓰지 않는다. `type-*`에 `font-bold`·`leading-*`·`tracking-*`를 덧붙여도 적용되지 않으므로 맞는 `type-*`를 고른다.
 - 토큰에 없는 값은 새 토큰을 만들지 않고 가까운 토큰을 쓴다.
 - `--fp-text-tertiary`는 대비가 낮으므로(흰 바탕에서 2.26:1) 읽어야 하는 내용에 쓰지 않는다.
 - polling(10초)은 탭이 백그라운드에서 돌아오면(`visibilitychange`) 즉시 다시 조회한다.
-- 요청 중에는 버튼을 비활성화한다 (중복 클릭 방지).
+- 글자가 있는 동작 버튼(CTA·카드 버튼)은 `AppButton`을 쓴다. 아이콘 버튼·칩·탭은 `<button>`으로 만든다. Primary는 한 화면에 1개, Large는 하단 CTA, Medium은 카드 안에 쓴다. `class`로는 폭과 바깥 여백만 준다 (`w-full`, `flex-1`). 위치 고정은 감싸는 요소에 준다.
+- 요청 중에는 버튼을 비활성화한다 (중복 클릭 방지). `AppButton`에 `:loading`을 넘기면 된다. 다른 화면으로 가는 버튼은 클릭 핸들러 대신 `to`를 쓴다.
+- `components/common/`에 컴포넌트를 추가하면 `/dev/components`(`views/dev/ComponentPreviewView.vue`)에도 변형을 넣는다.
 - `any` 금지, `// @ts-ignore` 금지.
 
 ## 명령어
