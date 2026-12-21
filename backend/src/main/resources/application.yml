@@ -32,6 +32,12 @@ spring:
         max.block.ms: 5000
         request.timeout.ms: 5000
         delivery.timeout.ms: 10000
+    consumer:
+      # 기본값 latest면 컨슈머 그룹의 첫 오프셋이 생기기 전에 발행된 이벤트를 잃는다. 다시 읽은 중복은 Inbox가 거른다
+      auto-offset-reset: earliest
+    listener:
+      ack-mode: record # 1건 처리할 때마다 오프셋을 커밋해, 앱이 죽었을 때 다시 받는 범위를 줄인다
+      concurrency: 3 # 토픽 파티션 수와 같다. 한 파티션이 재시도로 멈춰도 다른 파티션은 계속 처리한다
   jackson:
     time-zone: Asia/Seoul
   task:
@@ -58,6 +64,10 @@ fairplay:
     minutes: 10
   kafka:
     topic: reservation-events
+    consumer-group: succession # inbox.consumer_group에도 같은 값을 쓴다. 바꾸면 이미 처리한 이벤트를 다시 처리한다
+    retry: # Consumer 처리 실패. 횟수 제한 없이 간격을 2배씩 늘려 다시 시도한다
+      initial-interval: 1s
+      max-interval: 10s # 컨슈머 스레드에서 기다리므로 max.poll.interval.ms(기본 5분)보다 충분히 짧아야 한다
   outbox:
     poll-interval: 1s
     batch-size: 100
