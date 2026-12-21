@@ -27,7 +27,7 @@ export function formatRemaining(ms: number): string {
 }
 
 interface UseCountdownOptions {
-  /** 남은 시간이 0이 되면 같은 expiresAt에 한 번 부른다. 여기서 서버 상태를 다시 조회한다 */
+  /** 남은 시간이 0이 되면 부른다. 같은 expiresAt이면 시각 보정으로 남은 시간이 다시 늘었을 때만 또 부른다 */
   onExpire?: () => void
 }
 
