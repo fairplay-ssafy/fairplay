@@ -27,7 +27,12 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 @WebMvcTest(ReservationController.class)
-@Import({ClockConfig.class, ServerTimeHeaderFilter.class})
+@Import({
+  ClockConfig.class,
+  ServerTimeHeaderFilter.class,
+  com.fairplay.global.config.SecurityConfig.class,
+  com.fairplay.user.SessionLogin.class
+})
 class ReservationControllerTest {
 
   private static final Long USER_ID = 17L;
@@ -50,7 +55,14 @@ class ReservationControllerTest {
     given(reservationService.hold(USER_ID, SLOT_ID)).willReturn(new HoldResult(true, RESERVATION));
 
     mockMvc
-        .perform(holdRequest("{\"slotId\": 507}").sessionAttr("userId", USER_ID))
+        .perform(
+            holdRequest("{\"slotId\": 507}")
+                .with(
+                    org.springframework.security.test.web.servlet.request
+                        .SecurityMockMvcRequestPostProcessors.authentication(
+                        org.springframework.security.authentication
+                            .UsernamePasswordAuthenticationToken.authenticated(
+                            new com.fairplay.user.LoginUser(USER_ID), null, java.util.List.of()))))
         .andExpect(status().isCreated())
         .andExpect(jsonPath("$.code").value("OK"))
         .andExpect(jsonPath("$.data.length()").value(6))
@@ -68,7 +80,14 @@ class ReservationControllerTest {
     given(reservationService.hold(USER_ID, SLOT_ID)).willReturn(new HoldResult(false, RESERVATION));
 
     mockMvc
-        .perform(holdRequest("{\"slotId\": 507}").sessionAttr("userId", USER_ID))
+        .perform(
+            holdRequest("{\"slotId\": 507}")
+                .with(
+                    org.springframework.security.test.web.servlet.request
+                        .SecurityMockMvcRequestPostProcessors.authentication(
+                        org.springframework.security.authentication
+                            .UsernamePasswordAuthenticationToken.authenticated(
+                            new com.fairplay.user.LoginUser(USER_ID), null, java.util.List.of()))))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.code").value("OK"))
         .andExpect(jsonPath("$.data.reservationId").value(9001));
@@ -81,7 +100,14 @@ class ReservationControllerTest {
         .willThrow(new BusinessException(ErrorCode.SLOT_FULL, new SlotFullData(3)));
 
     mockMvc
-        .perform(holdRequest("{\"slotId\": 507}").sessionAttr("userId", USER_ID))
+        .perform(
+            holdRequest("{\"slotId\": 507}")
+                .with(
+                    org.springframework.security.test.web.servlet.request
+                        .SecurityMockMvcRequestPostProcessors.authentication(
+                        org.springframework.security.authentication
+                            .UsernamePasswordAuthenticationToken.authenticated(
+                            new com.fairplay.user.LoginUser(USER_ID), null, java.util.List.of()))))
         .andExpect(status().isConflict())
         .andExpect(jsonPath("$.code").value("SLOT_FULL"))
         .andExpect(jsonPath("$.message").value(ErrorCode.SLOT_FULL.getMessage()))
@@ -103,7 +129,14 @@ class ReservationControllerTest {
   @DisplayName("slotId가 없으면 400 INVALID_INPUT과 필드 오류를 준다")
   void rejectsMissingSlotId() throws Exception {
     mockMvc
-        .perform(holdRequest("{}").sessionAttr("userId", USER_ID))
+        .perform(
+            holdRequest("{}")
+                .with(
+                    org.springframework.security.test.web.servlet.request
+                        .SecurityMockMvcRequestPostProcessors.authentication(
+                        org.springframework.security.authentication
+                            .UsernamePasswordAuthenticationToken.authenticated(
+                            new com.fairplay.user.LoginUser(USER_ID), null, java.util.List.of()))))
         .andExpect(status().isBadRequest())
         .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
         .andExpect(jsonPath("$.data.fields[0].field").value("slotId"));
@@ -112,6 +145,11 @@ class ReservationControllerTest {
   }
 
   private static MockHttpServletRequestBuilder holdRequest(String body) {
-    return post("/api/reservations").contentType(MediaType.APPLICATION_JSON).content(body);
+    return post("/api/reservations")
+        .with(
+            org.springframework.security.test.web.servlet.request
+                .SecurityMockMvcRequestPostProcessors.csrf())
+        .contentType(MediaType.APPLICATION_JSON)
+        .content(body);
   }
 }

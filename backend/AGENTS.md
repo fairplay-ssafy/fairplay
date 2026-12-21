@@ -73,3 +73,5 @@ if (slotRepository.decreaseRemaining(slotId) == 0) {
 ./gradlew build           # 컴파일 + spotlessCheck + 테스트 (Docker 필요)
 ./gradlew bootRun         # local profile, docker compose의 MySQL·Kafka 사용
 ```
+
+Current user: `@AuthenticationPrincipal LoginUser user`, then `user.userId()`.

@@ -10,7 +10,6 @@ import com.fairplay.user.domain.User;
 import com.fairplay.user.dto.SignupRequest;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import jakarta.servlet.http.HttpSession;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -29,7 +28,6 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -47,6 +45,7 @@ class SignupConcurrencyTest {
   private static final SignupOutcome DUPLICATE = new SignupOutcome(409, "EMAIL_DUPLICATE");
 
   @Autowired MockMvc mockMvc;
+  @Autowired org.springframework.session.MapSessionRepository sessions;
   @Autowired ObjectMapper objectMapper;
   @Autowired JdbcTemplate jdbcTemplate;
   @Autowired UserRepository userRepository;
@@ -95,7 +94,7 @@ class SignupConcurrencyTest {
             .findFirst()
             .orElseThrow();
     assertThat(winner.session()).isNotNull();
-    assertThat(winner.session().getAttribute("userId")).isEqualTo(savedUserId);
+    assertThat(currentUserId(winner.session())).isEqualTo(savedUserId);
     assertThat(winner.data().path("userId").asLong()).isEqualTo(savedUserId);
     assertThat(winner.data().path("email").asText()).isEqualTo(email);
     assertThat(winner.data().path("name").asText()).isEqualTo(winner.request().name());
@@ -136,17 +135,22 @@ class SignupConcurrencyTest {
                 "동시 세션 가입 2",
                 true,
                 false));
-    ContendedSession previousSession = new ContendedSession();
+    var previousSession = sessions.createSession();
     previousSession.setAttribute("userId", 99L);
     previousSession.setAttribute("oldAttribute", "old");
+    sessions.save(previousSession);
     String previousSessionId = previousSession.getId();
+    var previousCookie =
+        new jakarta.servlet.http.Cookie(
+            "SESSION",
+            java.util.Base64.getEncoder()
+                .encodeToString(
+                    previousSessionId.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
     Map<SignupOutcome, Integer> outcomes = new ConcurrentHashMap<>();
 
-    List<SignupResult> results = signupConcurrently(requests, outcomes, previousSession);
+    List<SignupResult> results = signupConcurrently(requests, outcomes, previousCookie);
 
-    assertThat(previousSession.successfulInvalidations).isEqualTo(1);
-    assertThat(previousSession.alreadyInvalidatedFailures).isEqualTo(1);
-    assertThat(previousSession.isInvalid()).isTrue();
+    assertThat(sessions.findById(previousSessionId)).isNull();
     assertThat(outcomes).containsExactlyInAnyOrderEntriesOf(Map.of(SUCCESS, requests.size()));
     assertThat(
             jdbcTemplate.queryForObject(
@@ -162,11 +166,11 @@ class SignupConcurrencyTest {
               "SELECT id FROM users WHERE email = ?", Long.class, result.request().email());
       assertThat(savedIds).hasSize(1);
       Long savedUserId = savedIds.getFirst();
-      HttpSession session = result.session();
+      org.springframework.session.Session session = result.session();
       assertThat(session).isNotNull();
       assertThat(session.getId()).isNotEqualTo(previousSessionId);
-      assertThat(session.getAttribute("userId")).isEqualTo(savedUserId);
-      assertThat(session.getAttribute("oldAttribute")).isNull();
+      assertThat(currentUserId(session)).isEqualTo(savedUserId);
+      assertThat((Object) session.getAttribute("oldAttribute")).isNull();
       assertThat(result.data().path("userId").asLong()).isEqualTo(savedUserId);
       assertThat(result.data().path("email").asText()).isEqualTo(result.request().email());
     }
@@ -174,7 +178,9 @@ class SignupConcurrencyTest {
   }
 
   private List<SignupResult> signupConcurrently(
-      List<SignupRequest> requests, Map<SignupOutcome, Integer> outcomes, MockHttpSession session)
+      List<SignupRequest> requests,
+      Map<SignupOutcome, Integer> outcomes,
+      jakarta.servlet.http.Cookie session)
       throws Exception {
     CountDownLatch ready = new CountDownLatch(requests.size());
     CountDownLatch start = new CountDownLatch(1);
@@ -208,14 +214,19 @@ class SignupConcurrencyTest {
   }
 
   private SignupResult signup(
-      SignupRequest request, Map<SignupOutcome, Integer> outcomes, MockHttpSession session)
+      SignupRequest request,
+      Map<SignupOutcome, Integer> outcomes,
+      jakarta.servlet.http.Cookie session)
       throws Exception {
     MockHttpServletRequestBuilder builder =
         post("/api/auth/signup")
+            .with(
+                org.springframework.security.test.web.servlet.request
+                    .SecurityMockMvcRequestPostProcessors.csrf())
             .contentType(MediaType.APPLICATION_JSON)
             .content(objectMapper.writeValueAsBytes(request));
     if (session != null) {
-      builder.session(session);
+      builder.cookie(session);
     }
     MvcResult result = mockMvc.perform(builder).andReturn();
     JsonNode response = objectMapper.readTree(result.getResponse().getContentAsByteArray());
@@ -223,41 +234,30 @@ class SignupConcurrencyTest {
         new SignupOutcome(result.getResponse().getStatus(), response.path("code").asText());
     outcomes.merge(outcome, 1, Integer::sum);
     return new SignupResult(
-        request, outcome, response.path("data"), result.getRequest().getSession(false));
+        request,
+        outcome,
+        response.path("data"),
+        result.getResponse().getCookie("SESSION") == null
+            ? null
+            : sessions.findById(
+                new String(
+                    java.util.Base64.getDecoder()
+                        .decode(result.getResponse().getCookie("SESSION").getValue()),
+                    java.nio.charset.StandardCharsets.UTF_8)));
   }
 
-  private static class ContendedSession extends MockHttpSession {
-    private final CountDownLatch invalidating = new CountDownLatch(2);
-    private int successfulInvalidations;
-    private int alreadyInvalidatedFailures;
-
-    @Override
-    public void invalidate() {
-      // 두 요청이 이전 세션 참조를 얻을 때까지 실제 무효화를 지연한다.
-      invalidating.countDown();
-      try {
-        if (!invalidating.await(TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
-          throw new AssertionError("두 요청이 모두 세션 무효화에 진입하지 못했다");
-        }
-      } catch (InterruptedException e) {
-        Thread.currentThread().interrupt();
-        throw new AssertionError("세션 무효화 경합 대기가 중단됐다", e);
-      }
-
-      synchronized (this) {
-        try {
-          super.invalidate();
-          successfulInvalidations++;
-        } catch (IllegalStateException e) {
-          alreadyInvalidatedFailures++;
-          throw e;
-        }
-      }
-    }
+  private static Long currentUserId(org.springframework.session.Session session) {
+    var context =
+        (org.springframework.security.core.context.SecurityContext)
+            session.getAttribute("SPRING_SECURITY_CONTEXT");
+    return ((LoginUser) context.getAuthentication().getPrincipal()).userId();
   }
 
   private record SignupOutcome(int status, String code) {}
 
   private record SignupResult(
-      SignupRequest request, SignupOutcome outcome, JsonNode data, HttpSession session) {}
+      SignupRequest request,
+      SignupOutcome outcome,
+      JsonNode data,
+      org.springframework.session.Session session) {}
 }

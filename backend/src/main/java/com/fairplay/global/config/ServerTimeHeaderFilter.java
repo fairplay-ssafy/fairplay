@@ -16,6 +16,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
  *
  * <p>표시용이다. 결제 기한·만료 판정은 항상 DB NOW(6)으로 한다.
  */
+@org.springframework.core.annotation.Order(org.springframework.core.Ordered.HIGHEST_PRECEDENCE)
 @Component
 public class ServerTimeHeaderFilter extends OncePerRequestFilter {
 

@@ -15,7 +15,12 @@ import org.springframework.context.annotation.Import;
 import org.springframework.test.web.servlet.MockMvc;
 
 @WebMvcTest(TimeController.class)
-@Import({ClockConfig.class, ServerTimeHeaderFilter.class})
+@Import({
+  ClockConfig.class,
+  ServerTimeHeaderFilter.class,
+  com.fairplay.global.config.SecurityConfig.class,
+  com.fairplay.user.SessionLogin.class
+})
 class TimeControllerTest {
 
   @Autowired MockMvc mockMvc;
@@ -36,7 +41,11 @@ class TimeControllerTest {
   @DisplayName("없는 경로를 요청하면 404 NOT_FOUND를 ApiResponse로 준다")
   void notFound() throws Exception {
     mockMvc
-        .perform(get("/api/does-not-exist"))
+        .perform(
+            get("/api/does-not-exist")
+                .with(
+                    org.springframework.security.test.web.servlet.request
+                        .SecurityMockMvcRequestPostProcessors.user("test")))
         .andExpect(status().isNotFound())
         .andExpect(jsonPath("$.code").value("NOT_FOUND"))
         .andExpect(jsonPath("$.message").value("찾을 수 없어요"));

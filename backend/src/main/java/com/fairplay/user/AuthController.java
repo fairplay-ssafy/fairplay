@@ -8,7 +8,6 @@ import com.fairplay.global.response.ApiResponse;
 import com.fairplay.user.dto.SignupRequest;
 import com.fairplay.user.dto.SignupResponse;
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpSession;
 import jakarta.validation.Validator;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -33,26 +32,41 @@ public class AuthController {
 
   private final UserService userService;
   private final Validator validator;
+  private final SessionLogin sessionLogin;
 
   @PostMapping("/signup")
   @ResponseStatus(HttpStatus.CREATED)
   public ApiResponse<SignupResponse> signup(
-      @RequestBody SignupRequest request, HttpServletRequest servletRequest) {
+      @RequestBody SignupRequest request,
+      HttpServletRequest servletRequest,
+      jakarta.servlet.http.HttpServletResponse servletResponse) {
     validate(request);
     SignupResponse response = userService.signup(request);
 
-    // 가입 트랜잭션이 커밋된 뒤 세션을 교체한다. 정식 인증 연동은 U-02에서 처리한다.
-    HttpSession previousSession = servletRequest.getSession(false);
-    if (previousSession != null) {
-      try {
-        previousSession.invalidate();
-      } catch (IllegalStateException ignored) {
-        // 다른 요청이 이전 세션을 이미 무효화했으면 새 세션을 만드는 단계로 진행한다.
-      }
-    }
-    servletRequest.getSession(true).setAttribute("userId", response.userId());
+    sessionLogin.login(response.userId(), servletRequest, servletResponse);
 
     return ApiResponse.ok(response);
+  }
+
+  @PostMapping("/login")
+  public ApiResponse<com.fairplay.user.dto.LoginResponse> login(
+      @RequestBody com.fairplay.user.dto.LoginRequest request,
+      HttpServletRequest servletRequest,
+      jakarta.servlet.http.HttpServletResponse servletResponse) {
+    var response = userService.login(request);
+    sessionLogin.login(response.userId(), servletRequest, servletResponse);
+    return ApiResponse.ok(response);
+  }
+
+  @PostMapping("/logout")
+  @ResponseStatus(HttpStatus.NO_CONTENT)
+  public void logout(
+      HttpServletRequest request, jakarta.servlet.http.HttpServletResponse response) {
+    var session = request.getSession(false);
+    if (session != null) session.invalidate();
+    org.springframework.security.core.context.SecurityContextHolder.clearContext();
+    org.springframework.security.web.csrf.CookieCsrfTokenRepository.withHttpOnlyFalse()
+        .saveToken(null, request, response);
   }
 
   private void validate(SignupRequest request) {
