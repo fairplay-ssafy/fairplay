@@ -2,17 +2,22 @@
 import { onUnmounted, ref } from 'vue'
 
 import { getServerTimeOffsetMs } from '@/api/client'
-import type { ReservationStatus } from '@/api/types'
+import { ApiError, type ReservationStatus } from '@/api/types'
 import AppButton from '@/components/common/AppButton.vue'
+import type { IconName } from '@/components/common/AppIcon.vue'
+import BottomSheet from '@/components/common/BottomSheet.vue'
+import ConfirmModal from '@/components/common/ConfirmModal.vue'
+import EmptyState from '@/components/common/EmptyState.vue'
 import NavHeader from '@/components/common/NavHeader.vue'
 import QueueBadge from '@/components/common/QueueBadge.vue'
 import StatusBadge from '@/components/common/StatusBadge.vue'
 import TimerChip from '@/components/common/TimerChip.vue'
 import { useCountdown } from '@/composables/useCountdown'
+import { useToastStore } from '@/stores/useToastStore'
 
 const timerSamples = [582_000, 48_000, 0]
 const statuses: ReservationStatus[] = ['HELD', 'CONFIRMED', 'CANCELLED', 'EXPIRED']
-const variants = ['primary', 'secondary', 'ghost'] as const
+const variants = ['primary', 'secondary', 'ghost', 'danger'] as const
 const sizes = ['large', 'medium'] as const
 
 // 1분 경계와 만료를 이어서 볼 수 있게 65초로 시작한다
@@ -33,7 +38,94 @@ function submit(): void {
     isSubmitting.value = false
   }, 1500)
 }
-onUnmounted(() => clearTimeout(submitTimer))
+
+const toast = useToastStore()
+const sampleError = new ApiError(
+  409,
+  'DAILY_LIMIT_EXCEEDED',
+  '같은 날 예약은 1건만 할 수 있어요',
+  null,
+)
+
+// 문구는 Figma Design 그대로다
+const modals = [
+  {
+    title: '예약을 취소할까요?',
+    description: '취소한 자리는 대기 1순위에게 넘어가요.\n이용료는 결제한 수단으로 환불돼요.',
+    confirmLabel: '예약 취소',
+  },
+  {
+    title: '임시 예약을 포기할까요?',
+    description: '포기하면 자리와 오늘 예약 한도가 바로 돌아가요.',
+    cancelLabel: '계속 결제하기',
+    confirmLabel: '포기하기',
+  },
+  {
+    title: '대기를 취소할까요?',
+    description: '지금 순번(2번)이 사라지고,\n다시 등록하면 맨 뒤로 가요.',
+    confirmLabel: '대기 취소',
+  },
+  {
+    title: '로그아웃할까요?',
+    description: '결제 대기 중인 예약과 대기 순번은\n그대로 유지돼요.',
+    cancelLabel: '취소',
+    confirmLabel: '로그아웃',
+  },
+]
+const modal = ref(modals[0]!)
+const isModalOpen = ref(false)
+const isSheetOpen = ref(false)
+const isRequesting = ref(false)
+const willFail = ref(false)
+const confirmCount = ref(0)
+let requestTimer: ReturnType<typeof setTimeout> | undefined
+
+function openModal(sample: (typeof modals)[number], fail = false): void {
+  modal.value = sample
+  willFail.value = fail
+  isModalOpen.value = true
+}
+
+/** 화면이 할 일과 같다: 성공하면 닫고, 실패하면 열어 둔 채 오류 토스트를 띄운다 */
+function confirm(): void {
+  confirmCount.value += 1
+  isRequesting.value = true
+  requestTimer = setTimeout(() => {
+    isRequesting.value = false
+    if (willFail.value) toast.error(sampleError.message)
+    else isModalOpen.value = false
+  }, 1500)
+}
+
+function switchToModal(): void {
+  isSheetOpen.value = false
+  openModal(modals[0]!)
+}
+
+const emptyStates: { icon: IconName; title: string; description: string; action?: string }[] = [
+  {
+    icon: 'calendar',
+    title: '아직 예약이 없어요',
+    description: '홈에서 시설을 찾아 시간을 골라 보세요',
+    action: '시설 찾아보기',
+  },
+  {
+    icon: 'clock',
+    title: '대기 중인 시간이 없어요',
+    description: '마감된 시간에 [대기 등록]을 누르면 순서대로 자리를 받을 수 있어요',
+    action: '시설 찾아보기',
+  },
+  {
+    icon: 'bell',
+    title: '아직 알림이 없어요',
+    description: '대기한 자리가 잡히거나 결제·환불 소식이 오면 여기서 알려 드려요.',
+  },
+]
+
+onUnmounted(() => {
+  clearTimeout(submitTimer)
+  clearTimeout(requestTimer)
+})
 </script>
 
 <template>
@@ -115,6 +207,98 @@ onUnmounted(() => clearTimeout(submitTimer))
         <AppButton class="flex-1" variant="ghost">취소</AppButton>
         <AppButton class="flex-1">결제하기</AppButton>
       </div>
+    </section>
+
+    <section class="preview-section">
+      <h2 class="type-title-s">AppToast</h2>
+      <div class="preview-row">
+        <AppButton
+          variant="ghost"
+          size="medium"
+          @click="toast.success('대기 등록했어요. 내 순번은 4번이에요')"
+        >
+          성공 토스트
+        </AppButton>
+        <AppButton variant="ghost" size="medium" @click="toast.error(sampleError.message)">
+          오류 토스트
+        </AppButton>
+      </div>
+    </section>
+
+    <section class="preview-section">
+      <h2 class="type-title-s">ConfirmModal</h2>
+      <div class="preview-row">
+        <AppButton
+          v-for="sample in modals"
+          :key="sample.title"
+          variant="ghost"
+          size="medium"
+          @click="openModal(sample)"
+        >
+          {{ sample.confirmLabel }} 모달
+        </AppButton>
+        <AppButton variant="ghost" size="medium" @click="openModal(modals[0]!, true)">
+          요청이 실패하는 모달
+        </AppButton>
+      </div>
+      <p class="type-body-s">
+        confirm 횟수 <span data-testid="confirm-count">{{ confirmCount }}</span>
+      </p>
+      <ConfirmModal
+        v-model:open="isModalOpen"
+        v-bind="modal"
+        :loading="isRequesting"
+        @confirm="confirm"
+      />
+    </section>
+
+    <section class="preview-section">
+      <h2 class="type-title-s">BottomSheet</h2>
+      <AppButton variant="ghost" size="medium" @click="isSheetOpen = true">시트 열기</AppButton>
+      <BottomSheet
+        v-model:open="isSheetOpen"
+        title="한발 늦었어요"
+        description="자리가 마감됐어요. 대기 등록할 수 있어요"
+      >
+        <dl
+          class="type-body-s grid grid-cols-[auto_1fr] gap-y-(--fp-space-8) rounded-(--fp-radius-lg) border border-(--fp-border-default) p-(--fp-space-20)"
+        >
+          <dt class="text-(--fp-text-secondary)">시간</dt>
+          <dd class="text-right">12/5 (금) 17:00 – 19:00</dd>
+          <dt class="text-(--fp-text-secondary)">지금 대기</dt>
+          <dd class="text-right">0명 → 등록하면 1번</dd>
+        </dl>
+        <template #actions>
+          <AppButton class="w-full" @click="isSheetOpen = false">대기 등록하기</AppButton>
+          <AppButton class="w-full" variant="ghost" @click="isSheetOpen = false">
+            다른 시간 보기
+          </AppButton>
+          <!-- 아래 셋은 시안에 없는 확인용 버튼이다 -->
+          <AppButton class="w-full" variant="ghost" @click="switchToModal">
+            [확인용] 닫고 모달로 바꾸기
+          </AppButton>
+          <AppButton class="w-full" variant="ghost" @click="openModal(modals[0]!)">
+            [확인용] 위에 모달 겹치기
+          </AppButton>
+          <AppButton class="w-full" variant="ghost" :to="{ name: 'home' }">
+            [확인용] 연 채로 홈으로 이동
+          </AppButton>
+        </template>
+      </BottomSheet>
+    </section>
+
+    <section class="preview-section">
+      <h2 class="type-title-s">EmptyState</h2>
+      <EmptyState
+        v-for="{ action, ...sample } in emptyStates"
+        :key="sample.icon"
+        class="w-full"
+        v-bind="sample"
+      >
+        <AppButton v-if="action" variant="secondary" size="medium" :to="{ name: 'search' }">
+          {{ action }}
+        </AppButton>
+      </EmptyState>
     </section>
   </main>
 </template>
