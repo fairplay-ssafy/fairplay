@@ -1,6 +1,6 @@
 # frontend — AI 작업 가이드
 
-루트 `AGENTS.md`의 규칙에 더해 아래를 따른다. 화면 문구·배치는 Figma Wireframes V2가 기준이다 (이슈 본문에 옮겨 적는다).
+루트 `AGENTS.md`의 규칙에 더해 아래를 따른다. 화면 문구·배치는 Figma Design이 기준이다 (이슈 본문에 옮겨 적는다). 이슈 본문의 문구가 Design과 다르면 Design을 따르고 다른 점을 알린다. 화면 목록과 예외는 `docs/requirements.md` 7번에 있다.
 
 ## 디렉터리
 
