@@ -326,7 +326,7 @@
 { "reservationId": 9001, "status": "EXPIRED", "closeReason": "ABANDONED" }
 ```
 
-- HELD일 때만. 기한 만료와 똑같이 처리: 일반 예약은 자리 반환, 승계 예약은 대기를 `OFFER_EXPIRED`로 바꾸고 다음 순번에게 넘김(`OfferExpired` 이벤트)
+- HELD일 때만. 기한 만료와 똑같이 처리: 일반 예약은 자리 반환, 승계 예약은 대기를 `OFFER_EXPIRED`로 바꾸고 `slot.pending_assignment + 1` 한 뒤 다음 순번에게 넘김(`OfferExpired` 이벤트)
 - 결과를 기다리는 결제가 있으면 409 `PAYMENT_IN_PROGRESS` [제안] (포기 직후 승인이 도착해 자동 환불되는 경우를 줄이기 위함)
 - 오류: 409 `INVALID_STATE` (이미 확정·만료)
 
@@ -337,7 +337,8 @@
 { "reservationId": 9001, "status": "CANCELLED", "handOver": "WAITLIST", "refundAmount": 6000 }
 ```
 
-- 한 트랜잭션: 예약 `CANCELLED` → 승인된 결제 `REFUNDED`(사유 `RESERVATION_CANCELLED`) → `slot.pending_assignment + 1` → `ReservationCancelled` 이벤트를 Outbox에 저장 → 취소자에게 `HANDED_OVER` 알림 (대기자가 있을 때)
+- 한 트랜잭션: 예약 `CANCELLED` → 승인된 결제 `REFUNDED`(사유 `RESERVATION_CANCELLED`) → `slot.pending_assignment + 1` → `ReservationCancelled` 이벤트를 Outbox에 저장
+- 취소자에게 가는 `HANDED_OVER` 알림은 여기서 만들지 않고, 이벤트를 소비해 대기자에게 실제로 배정했을 때 만듦 (`docs/events.md`)
 - `handOver`: 취소 시점에 WAITING 대기자가 있으면 `WAITLIST`(RESV-e "대기 1순위에게 넘어가요"), 없으면 `OPEN`(RESV-h). 실제 배정은 비동기라 "넘어갔어요"로 단정하지 않음
 - 오류: 409 `CANCEL_DEADLINE_PASSED` (이용 1시간 전부터), 409 `INVALID_STATE` (확정 상태가 아님)
 
