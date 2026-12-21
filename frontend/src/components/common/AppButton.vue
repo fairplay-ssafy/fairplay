@@ -41,19 +41,29 @@ const toneClass = computed(() => {
     ? 'bg-(--fp-brand-primary) text-(--fp-text-inverse)'
     : 'bg-(--fp-brand-primary) text-(--fp-text-inverse) active:bg-(--fp-brand-pressed)'
 })
+
+/** 로딩 중 클릭과 폼 제출(Enter 포함)을 막는다. capture라서 쓰는 쪽의 @click보다 먼저 실행된다 */
+function blockWhileLoading(event: MouseEvent): void {
+  if (!loading) return
+  event.preventDefault()
+  event.stopImmediatePropagation()
+}
 </script>
 
 <template>
   <RouterLink v-if="to && !isInactive" :to="to" class="app-button" :class="[sizeClass, toneClass]">
     <slot />
   </RouterLink>
+  <!-- 로딩 중에 disabled를 걸면 키보드 포커스가 사라져서 aria-disabled로 알리고 클릭만 막는다 -->
   <button
     v-else
     :type="type"
     class="app-button"
     :class="[sizeClass, toneClass]"
-    :disabled="isInactive"
+    :disabled="disabled && !loading"
+    :aria-disabled="loading || undefined"
     :aria-busy="loading || undefined"
+    @click.capture="blockWhileLoading"
   >
     <!-- 로딩 중에도 글자를 자리에 두어 폭과 버튼 이름을 유지한다 -->
     <span :class="{ 'opacity-0': loading }"><slot /></span>
@@ -85,7 +95,8 @@ const toneClass = computed(() => {
   cursor: pointer;
 }
 
-.app-button:disabled {
+.app-button:disabled,
+.app-button[aria-disabled='true'] {
   cursor: default;
 }
 </style>

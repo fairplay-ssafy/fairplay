@@ -46,7 +46,7 @@ src/
 - 토큰에 없는 값은 새 토큰을 만들지 않고 가까운 토큰을 쓴다.
 - `--fp-text-tertiary`는 대비가 낮으므로(흰 바탕에서 2.26:1) 읽어야 하는 내용에 쓰지 않는다.
 - polling(10초)은 탭이 백그라운드에서 돌아오면(`visibilitychange`) 즉시 다시 조회한다.
-- 버튼은 `AppButton`만 쓴다. Primary는 한 화면에 1개, Large는 하단 CTA, Medium은 카드 안에 쓴다. 폭은 쓰는 쪽에서 `class`로 준다 (`w-full`, `flex-1`).
+- 글자가 있는 동작 버튼(CTA·카드 버튼)은 `AppButton`을 쓴다. 아이콘 버튼·칩·탭은 `<button>`으로 만든다. Primary는 한 화면에 1개, Large는 하단 CTA, Medium은 카드 안에 쓴다. `class`로는 폭과 바깥 여백만 준다 (`w-full`, `flex-1`). 위치 고정은 감싸는 요소에 준다.
 - 요청 중에는 버튼을 비활성화한다 (중복 클릭 방지). `AppButton`에 `:loading`을 넘기면 된다. 다른 화면으로 가는 버튼은 클릭 핸들러 대신 `to`를 쓴다.
 - `components/common/`에 컴포넌트를 추가하면 `/dev/components`(`views/dev/ComponentPreviewView.vue`)에도 변형을 넣는다.
 - `any` 금지, `// @ts-ignore` 금지.
