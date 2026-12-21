@@ -1,12 +1,25 @@
 package com.fairplay.slot;
 
 import com.fairplay.slot.domain.Slot;
+import jakarta.persistence.LockModeType;
+import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface SlotRepository extends JpaRepository<Slot, Long> {
+
+  /**
+   * 슬롯 행을 SELECT … FOR UPDATE로 잠근다. 읽은 값은 판정에만 쓰고, 자리 수는 조건부 UPDATE로 바꾼다.
+   *
+   * <p>교착을 피하려고 waitlist 행보다 먼저 잠근다. 잠금을 기다리는 동안 커밋된 변경을 뒤의 조회가 볼 수 있게, 트랜잭션의 첫 일반
+   * SELECT보다 먼저 부른다.
+   */
+  @Lock(LockModeType.PESSIMISTIC_WRITE)
+  @Query("SELECT s FROM Slot s WHERE s.id = :slotId")
+  Optional<Slot> findByIdForUpdate(@Param("slotId") Long slotId);
 
   /** 운영 중이고 아직 시작하지 않은 슬롯이면 1, 아니면 0. 시작 여부는 DB 시각으로 판정한다. */
   @Query(
