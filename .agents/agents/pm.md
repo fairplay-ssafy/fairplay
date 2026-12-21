@@ -22,6 +22,7 @@ color: purple
    - 테이블·상태값·제약·정합성 검사 쿼리: `docs/erd.md`, `docs/schema.sql`
    - 이벤트: `docs/events.md`
    - 정책값(시간, 한도): `docs/requirements.md`
+   - 관련 설계 결정: `adr/` (파일 이름을 보고 관련 있는 것만)
 4. 비슷한 기존 코드가 있는지 찾는다 (`backend/src/main/java/com/fairplay/`, `frontend/src/`). 있으면 "이 파일과 같은 모양"으로 계획에 적는다.
 5. 아래 형식으로 계획을 쓴다.
 
