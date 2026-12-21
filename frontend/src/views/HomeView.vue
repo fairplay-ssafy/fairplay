@@ -3,12 +3,12 @@ import StatusBadge from '@/components/common/StatusBadge.vue'
 </script>
 
 <template>
-  <main class="p-4">
-    <h1 class="text-xl font-bold" :style="{ color: 'var(--fp-brand-primary)' }">FairPlay</h1>
-    <p class="mt-2 text-sm" :style="{ color: 'var(--fp-text-secondary)' }">
+  <main class="p-(--fp-space-16)">
+    <h1 class="type-title-m text-(--fp-brand-primary)">FairPlay</h1>
+    <p class="type-body-s mt-(--fp-space-8) text-(--fp-text-secondary)">
       스캐폴드 화면이에요. 실제 홈 화면은 이슈로 구현해요.
     </p>
-    <div class="mt-4 flex gap-2">
+    <div class="mt-(--fp-space-16) flex gap-(--fp-space-8)">
       <StatusBadge status="HELD" />
       <StatusBadge status="CONFIRMED" />
       <StatusBadge status="CANCELLED" />

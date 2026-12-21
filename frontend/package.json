@@ -17,6 +17,7 @@
     "format:check": "prettier --check src/"
   },
   "dependencies": {
+    "@fontsource-variable/pretendard": "^5.2.2",
     "axios": "^1.22.0",
     "pinia": "^4.1.0",
     "vue": "^3.5.47",
