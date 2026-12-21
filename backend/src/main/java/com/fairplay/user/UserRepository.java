@@ -1,9 +1,24 @@
 package com.fairplay.user;
 
 import com.fairplay.user.domain.User;
+import jakarta.persistence.LockModeType;
+import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 public interface UserRepository extends JpaRepository<User, Long> {
 
   boolean existsByEmail(String email);
+
+  /**
+   * 사용자 행을 SELECT … FOR UPDATE로 잠근다. 1인 한도·대기 3건 검사 전에 부른다.
+   *
+   * <p>트랜잭션의 첫 쿼리여야 한다. 일반 SELECT가 먼저 나가면 REPEATABLE READ 스냅샷이 잠금 전에 고정되어, 잠금을 기다리는 동안
+   * 커밋된 예약을 보지 못한다.
+   */
+  @Lock(LockModeType.PESSIMISTIC_WRITE)
+  @Query("SELECT u FROM User u WHERE u.id = :userId")
+  Optional<User> findByIdForUpdate(@Param("userId") Long userId);
 }
