@@ -57,7 +57,7 @@ body:
     id: spec
     attributes:
       label: 상세 동작
-      description: 명세서·와이어프레임에서 이 이슈에 필요한 부분을 옮겨 적어 주세요. 화면 문구는 와이어프레임 그대로 적어요.
+      description: 명세서·Figma Design에서 이 이슈에 필요한 부분을 옮겨 적어 주세요. 화면 문구는 Figma Design 그대로 적어요.
       placeholder: |
         - `UPDATE slot SET remaining = remaining - 1 WHERE id = ? AND remaining > 0` 결과가 1이면 HELD 예약 생성
         - 0이면 409 SLOT_FULL + data.waitingCount

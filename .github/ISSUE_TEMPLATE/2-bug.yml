@@ -46,7 +46,7 @@ body:
     id: expected
     attributes:
       label: 기대한 결과
-      description: 명세서·API 명세·와이어프레임의 어느 부분과 다른지도 적어 주세요
+      description: 명세서·API 명세·Figma Design의 어느 부분과 다른지도 적어 주세요
     validations:
       required: true
 
