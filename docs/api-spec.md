@@ -368,8 +368,8 @@ CSRF 토큰은 로그인·회원가입 전에 공개 `GET /api/time`으로 발�
 }
 ```
 
-- `upcoming`: 이용 시작 전인 HELD·CONFIRMED. HELD를 먼저(남은 시간순), CONFIRMED를 이용 일시순으로. 화면에서 "결제가 필요해요" / "다가오는 예약"으로 묶음
-- `past`: 이용이 끝난 CONFIRMED, CANCELLED, EXPIRED. 최신순. 월별 묶음은 프론트
+- `upcoming`: HELD, 그리고 이용이 끝나지 않은 CONFIRMED(이용 중 포함). HELD를 먼저(남은 시간순), CONFIRMED를 이용 일시순으로. 화면에서 "결제가 필요해요" / "다가오는 예약"으로 묶음
+- `past`: 이용이 끝난 CONFIRMED, CANCELLED, EXPIRED. 이용 일시 최신순. 월별 묶음은 프론트
 - 지난 탭 부가 문구용 필드: `closeReason`, `refunded`(boolean), `refundAmount` → "이용 완료" / "환불 완료" / "결제 기한 지남 · 환불 완료"
 
 ### GET /api/me/reservations/{reservationId} — 상세
