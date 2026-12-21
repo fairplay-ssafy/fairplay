@@ -77,7 +77,7 @@ WAITING ──앞사람 취소 & 1순위──▶ OFFERED ──결제──▶ 
 
 Slot 카운터 (상태값이 아니라 숫자로 관리)
 임시 예약: remaining - 1 / 일반 예약 만료·포기: remaining + 1
-확정 취소: pending_assignment + 1 / 1순위 배정: pending_assignment - 1
+확정 취소, 승계 예약 만료·포기: pending_assignment + 1 / 1순위 배정: pending_assignment - 1
 대기자 없음: pending_assignment - 1, remaining + 1
 ```
 

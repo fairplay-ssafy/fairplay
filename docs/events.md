@@ -27,8 +27,8 @@
 
 | 타입 | 발행 시점 (같은 트랜잭션) | 소비 결과 | 관련 요구사항 |
 | --- | --- | --- | --- |
-| `ReservationCancelled` | 확정 예약 취소: 예약 `CANCELLED` + 결제 `REFUNDED` + `slot.pending_assignment + 1` | 1순위 `WAITING` → `OFFERED`, `SUCCESSION` 타입 `HELD` 예약 생성, `pending_assignment - 1`, `OFFERED`·`HANDED_OVER` 알림. 대기자가 없으면 `remaining + 1` (WaitlistExhausted) | 2-6 확정 예약 취소, 2-8 |
-| `OfferExpired` | 승계 `HELD` 만료·배정 포기: 예약 `EXPIRED` + 대기 `OFFER_EXPIRED` | 다음 `WAITING`에게 위와 같은 배정. 없으면 `remaining + 1` | 2-5 만료 Scheduler, 2-8 |
+| `ReservationCancelled` | 확정 예약 취소: 예약 `CANCELLED` + 결제 `REFUNDED` + `slot.pending_assignment + 1` | 1순위 `WAITING` → `OFFERED`, `SUCCESSION` 타입 `HELD` 예약 생성, `pending_assignment - 1`, 배정받은 사람에게 `OFFERED`·취소한 사람에게 `HANDED_OVER` 알림. 대기자가 없으면 `remaining + 1` (WaitlistExhausted), `HANDED_OVER` 알림 없음 | 2-6 확정 예약 취소, 2-8 |
+| `OfferExpired` | 승계 `HELD` 만료·배정 포기: 예약 `EXPIRED` + 대기 `OFFER_EXPIRED` + `slot.pending_assignment + 1` | 다음 `WAITING`에게 위와 같은 배정 (`HANDED_OVER` 알림은 없음). 없으면 `remaining + 1` | 2-5 만료 Scheduler, 2-8 |
 
 - `WaitlistExhausted`는 Kafka로 보내지 않는다. Consumer가 배정할 대기자가 없을 때 `status_history.reason = WAITLIST_EXHAUSTED`로 기록하고 슬롯을 개방한다.
 - 1순위가 같은 날 다른 활성 예약을 갖고 있으면 그 대기를 `SKIPPED_LIMIT`로 넘기고 다음 순번을 본다.
