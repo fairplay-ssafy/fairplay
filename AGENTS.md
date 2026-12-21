@@ -77,6 +77,8 @@ cd frontend && npm ci && npm run lint:check && npm run format:check && npm run b
 - 새 의존성이 필요할 때 (이유와 함께 제안만 한다)
 - 이슈의 완료 조건이 기준 문서와 맞지 않을 때
 
+기준 문서를 바꿔야 하면 사용자에게 확인받고 `docs-change` 이슈를 등록한다. `.github/ISSUE_TEMPLATE/6-docs-change.yml`의 항목을 모두 채우고, 등록 전에 같은 내용의 이슈가 있는지와 `docs/`의 다른 곳에도 같은 내용이 있는지 확인한다.
+
 ## 하지 말 것
 
 아래 중 일부는 hook(`scripts/harness/guard.mjs`)이 막는다. 막히면 우회하지 말고 이유를 사용자에게 알린다.
