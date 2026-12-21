@@ -13,7 +13,11 @@ import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { splitCommands, tokenize } from './scope-guard.mjs';
+
 const PROTECTED_BRANCHES = ['main', 'develop'];
+// 다음 인자를 값으로 받는 git 전역 옵션 (`--git-dir=x`처럼 붙여 쓰면 값이 따로 없다)
+const GIT_OPTIONS_WITH_VALUE = ['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--config-env'];
 
 export function evaluate(input, env = {}) {
   const tool = input.tool_name ?? '';
@@ -45,8 +49,8 @@ export function evaluate(input, env = {}) {
 
 // ---------------------------------------------------------------- Bash
 function checkBash(command, currentBranch) {
-  // 여러 명령이 &&, ;, | 로 이어져도 각각 검사한다
-  const parts = command.split(/&&|\|\||;|\|/).map((s) => s.trim()).filter(Boolean);
+  // 여러 명령이 &&, ;, |, 줄바꿈으로 이어져도 각각 검사한다. 줄 끝의 \는 한 명령이 이어지는 것이다
+  const parts = splitCommands(dropHeredocBodies(command.replace(/\\\n/g, ' ')));
   for (const part of parts) {
     const reason = checkSingleCommand(part, currentBranch);
     if (reason) return reason;
@@ -54,12 +58,41 @@ function checkBash(command, currentBranch) {
   return null;
 }
 
+// heredoc 본문은 명령이 아니라 글이므로 뺀다 (PR 본문의 예시 명령, 짝이 안 맞는 따옴표).
+// `bash <<EOF`처럼 셸이 받으면 실행되므로 남긴다
+function dropHeredocBodies(command) {
+  return command.replace(
+    /^(.*<<-?[ \t]*(['"]?)(\w+)\2.*)\n(?:[\s\S]*?\n)??[ \t]*\3[ \t]*$/gm,
+    (all, firstLine) => (/(^|[\s/])(ba|z)?sh(\s|$)/.test(firstLine) ? all : firstLine),
+  );
+}
+
+// `git -C 경로 push`처럼 전역 옵션이 앞에 와도 하위 명령을 찾는다
+function gitSubcommandIndex(tokens, gitIdx) {
+  let i = gitIdx + 1;
+  while (i < tokens.length && tokens[i].startsWith('-')) {
+    i += GIT_OPTIONS_WITH_VALUE.includes(tokens[i]) ? 2 : 1;
+  }
+  return i;
+}
+
 function checkSingleCommand(cmd, currentBranch) {
-  const tokens = cmd.split(/\s+/);
+  const tokens = tokenize(cmd);
+
+  // bash -c "…" 안의 명령도 검사한다
+  const shellIdx = tokens.findIndex((t) => /^(ba|z)?sh$/.test(path.posix.basename(t)));
+  if (shellIdx !== -1) {
+    const optionIdx = tokens.findIndex((t, i) => i > shellIdx && /^-[a-z]*c$/.test(t));
+    const inner = optionIdx === -1 ? '' : (tokens[optionIdx + 1] ?? '');
+    const reason = inner && checkBash(inner, currentBranch);
+    if (reason) return reason;
+  }
+
   const gitIdx = tokens.indexOf('git');
   if (gitIdx !== -1) {
-    const sub = tokens[gitIdx + 1];
-    const args = tokens.slice(gitIdx + 2);
+    const subIdx = gitSubcommandIndex(tokens, gitIdx);
+    const sub = tokens[subIdx];
+    const args = tokens.slice(subIdx + 1);
 
     if (sub === 'push') {
       if (args.some((a) => a === '--force' || a === '-f' || /^-[a-zA-Z]*f[a-zA-Z]*$/.test(a))) {

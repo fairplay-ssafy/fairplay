@@ -319,7 +319,7 @@ function sedTargets(args) {
 
 // 따옴표 밖의 &&, ||, ;, |, 줄바꿈에서만 명령을 나눈다 (sed 's|a|b|' 같은 스크립트를 자르지 않게).
 // 따옴표가 닫히지 않으면 판정이 애매하므로, 예전처럼 모든 구분자에서 나눈다 (막는 쪽)
-function splitCommands(command) {
+export function splitCommands(command) {
   const parts = [];
   let cur = '';
   let quote = null;
@@ -395,7 +395,7 @@ function stripQuotes(s) {
 }
 
 // 따옴표를 고려한 단순 토큰 분리
-function tokenize(s) {
+export function tokenize(s) {
   const out = [];
   let cur = '';
   let quote = null;
