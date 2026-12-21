@@ -1,17 +1,85 @@
 import { createRouter, createWebHistory } from 'vue-router'
 
 import AppLayout from '@/components/common/AppLayout.vue'
+import AccountView from '@/views/AccountView.vue'
+import FacilityDetailView from '@/views/FacilityDetailView.vue'
 import HomeView from '@/views/HomeView.vue'
+import LoginView from '@/views/LoginView.vue'
+import NotificationListView from '@/views/NotificationListView.vue'
+import PaymentView from '@/views/PaymentView.vue'
+import ReservationListView from '@/views/ReservationListView.vue'
+import SearchView from '@/views/SearchView.vue'
+import SignupView from '@/views/SignupView.vue'
+import WaitlistView from '@/views/WaitlistView.vue'
+import { setupAuthGuard } from './guard'
+
+declare module 'vue-router' {
+  interface RouteMeta {
+    /** 없으면 로그인 필요. public: 누구나, guest: 로그인하지 않은 사람만 (로그인·회원가입) */
+    access?: 'public' | 'guest'
+    /** 하단 탭바에서 선택할 탭. 없으면 탭바를 숨긴다 */
+    tab?: 'home' | 'reservations' | 'waitlists' | 'notifications'
+  }
+}
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
+  // 뒤로 가면 보던 위치로, 새 화면은 맨 위로. 쿼리만 바뀌면(화면 안의 탭·필터) 그대로 둔다
+  scrollBehavior(to, from, savedPosition) {
+    if (savedPosition) return savedPosition
+    return to.path === from.path ? false : { top: 0 }
+  },
   routes: [
     {
       path: '/',
       component: AppLayout,
-      children: [{ path: '', name: 'home', component: HomeView }],
+      children: [
+        {
+          path: '',
+          name: 'home',
+          component: HomeView,
+          meta: { access: 'public', tab: 'home' },
+        },
+        {
+          path: 'search',
+          name: 'search',
+          component: SearchView,
+          meta: { access: 'public' },
+        },
+        {
+          path: 'facilities/:facilityId',
+          name: 'facility-detail',
+          component: FacilityDetailView,
+          meta: { access: 'public', tab: 'home' },
+        },
+        { path: 'pay/:reservationId', name: 'payment', component: PaymentView },
+        {
+          path: 'reservations',
+          name: 'reservations',
+          component: ReservationListView,
+          meta: { tab: 'reservations' },
+        },
+        {
+          path: 'waitlists',
+          name: 'waitlists',
+          component: WaitlistView,
+          meta: { tab: 'waitlists' },
+        },
+        {
+          path: 'notifications',
+          name: 'notifications',
+          component: NotificationListView,
+          meta: { tab: 'notifications' },
+        },
+        { path: 'me', name: 'account', component: AccountView },
+        { path: 'login', name: 'login', component: LoginView, meta: { access: 'guest' } },
+        { path: 'signup', name: 'signup', component: SignupView, meta: { access: 'guest' } },
+      ],
     },
+    { path: '/:pathMatch(.*)*', name: 'not-found', redirect: '/' },
   ],
 })
+
+setupAuthGuard(router)
 
 export default router

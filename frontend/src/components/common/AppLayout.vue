@@ -1,10 +1,15 @@
 <script setup lang="ts">
 import { RouterView } from 'vue-router'
+
+import TabBar from './TabBar.vue'
 </script>
 
 <template>
   <div class="app-frame">
-    <RouterView />
+    <div class="app-body">
+      <RouterView />
+    </div>
+    <TabBar v-if="$route.meta.tab" :active="$route.meta.tab" />
   </div>
 </template>
 
@@ -17,6 +22,12 @@ import { RouterView } from 'vue-router'
   min-height: 100dvh;
   margin: 0 auto;
   background: var(--fp-bg-subtle);
+}
+
+.app-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
 }
 
 @media (min-width: 480px) {
