@@ -16,6 +16,7 @@
 | Base URL | `/api` (버전 접두사 없음) |
 | 형식 | 요청·응답 모두 JSON, UTF-8. 필드 이름은 camelCase |
 | 인증 | 세션 쿠키 로그인 (Spring Security + Spring Session). 쿠키는 `HttpOnly`, `SameSite=Lax`. 로그인이 필요한 API에 세션이 없으면 401 `UNAUTHORIZED` |
+| CSRF | CSRF 보호를 유지한다. SPA는 `XSRF-TOKEN` 쿠키를 읽어 상태 변경 요청의 `X-XSRF-TOKEN` 헤더로 전달한다. 이 토큰 쿠키는 JavaScript에서 읽을 수 있으며, 인증 세션 쿠키의 `HttpOnly` 규칙과 구분한다. |
 | 권한 | 예약·대기·알림·즐겨찾기는 본인 것만. 세션 userId와 소유자가 다르면 403 `FORBIDDEN` |
 | 응답 형식 | 성공·실패 모두 `ApiResponse<T>` 하나로 감쌈 (2026-12-11 결정): `{ "code": ..., "message": ..., "data": ... }`. 성공은 `{ "code": "OK", "message": null, "data": { ... } }`. 성공 여부는 HTTP 상태 코드로 판단하고 `success` 필드는 두지 않음. 백엔드는 컨트롤러에서 `ApiResponse.ok(dto)`로 직접 생성 |
 | 응답 예시 표기 | 3~9번의 응답 예시는 `data` 안의 값만 적음. 목록은 `data`가 `{ "items": [...] }` 형태 (건수 등 부가 값을 같이 넣기 위함). 204 응답은 본문 없음 |
@@ -28,6 +29,8 @@
 | 멱등 | 임시 예약 생성: 같은 슬롯에 진행 중인 내 예약이 있으면 새로 만들지 않고 그 예약을 200으로 반환. 결제 요청: 본문의 `idempotencyKey`(UUID, 결제창을 열 때 프론트가 생성)가 같으면 같은 결제 시도를 다시 반환 |
 | 페이징 | MVP는 목록이 작아 페이징 없음. 알림만 `after`(마지막으로 받은 알림 id) 이후분 조회 |
 | profile 전용 | `demo`: 시연 계정 API. `test`·`demo`: 지표 API. `test`: 장애 주입 API. 해당 profile이 아니면 404 |
+
+CSRF 토큰은 로그인·회원가입 전에 공개 `GET /api/time`으로 발급받는다. 로그인·회원가입 성공 후 갱신된 토큰을 다음 요청부터 사용한다. 공개 POST에도 CSRF 검증을 적용하며, 토큰 누락·불일치는 비로그인 상태에서 401 `UNAUTHORIZED`, 로그인 상태에서 403 `FORBIDDEN`으로 응답한다.
 
 ## 2. 전체 목록
 

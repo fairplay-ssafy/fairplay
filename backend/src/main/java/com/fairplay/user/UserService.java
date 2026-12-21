@@ -25,6 +25,27 @@ public class UserService {
   private final PasswordEncoder passwordEncoder;
   private final Clock clock;
 
+  private static final String DUMMY_HASH =
+      new org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder()
+          .encode("unused-password");
+
+  @Transactional(readOnly = true)
+  public com.fairplay.user.dto.LoginResponse login(com.fairplay.user.dto.LoginRequest request) {
+    var user = userRepository.findByEmail(request.email() == null ? "" : request.email());
+    String password = request.password() == null ? "" : request.password();
+    boolean tooLong = password.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 72;
+    boolean matches =
+        passwordEncoder.matches(
+            tooLong ? "" : password, user.map(User::getPasswordHash).orElse(DUMMY_HASH));
+    if (tooLong
+        || !matches
+        || user.isEmpty()
+        || user.get().getStatus() != com.fairplay.user.domain.UserStatus.ACTIVE) {
+      throw new BusinessException(ErrorCode.LOGIN_FAILED);
+    }
+    return new com.fairplay.user.dto.LoginResponse(user.get().getId(), user.get().getName());
+  }
+
   @Transactional
   public SignupResponse signup(SignupRequest request) {
     if (userRepository.existsByEmail(request.email())) {

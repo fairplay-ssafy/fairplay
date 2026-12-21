@@ -42,7 +42,12 @@ import org.springframework.test.web.servlet.MvcResult;
       "logging.level.org.springframework.web.servlet.mvc.method.annotation=TRACE",
       "logging.level.org.springframework.web.method.support=TRACE"
     })
-@Import({ClockConfig.class, ServerTimeHeaderFilter.class})
+@Import({
+  ClockConfig.class,
+  ServerTimeHeaderFilter.class,
+  com.fairplay.global.config.SecurityConfig.class,
+  com.fairplay.user.SessionLogin.class
+})
 @ExtendWith(OutputCaptureExtension.class)
 class SignupControllerTest {
 
@@ -68,6 +73,9 @@ class SignupControllerTest {
         mockMvc
             .perform(
                 post("/api/auth/signup")
+                    .with(
+                        org.springframework.security.test.web.servlet.request
+                            .SecurityMockMvcRequestPostProcessors.csrf())
                     .session(previousSession)
                     .contentType(MediaType.APPLICATION_JSON)
                     .content(objectMapper.writeValueAsBytes(signup)))
@@ -80,7 +88,10 @@ class SignupControllerTest {
             .andExpect(jsonPath("$.data.name").value(NAME))
             .andExpect(jsonPath("$.data.password").doesNotExist())
             .andExpect(jsonPath("$.data.passwordConfirm").doesNotExist())
-            .andExpect(request().sessionAttribute("userId", 17L))
+            .andExpect(
+                request()
+                    .sessionAttribute(
+                        "SPRING_SECURITY_CONTEXT", org.hamcrest.Matchers.notNullValue()))
             .andReturn();
 
     assertThat(previousSession.isInvalid()).isTrue();
@@ -99,6 +110,9 @@ class SignupControllerTest {
         mockMvc
             .perform(
                 post("/api/auth/signup")
+                    .with(
+                        org.springframework.security.test.web.servlet.request
+                            .SecurityMockMvcRequestPostProcessors.csrf())
                     .contentType(MediaType.APPLICATION_JSON)
                     .content(objectMapper.writeValueAsBytes(signup)))
             .andExpect(status().isBadRequest())
@@ -167,7 +181,13 @@ class SignupControllerTest {
   @DisplayName("필수 필드를 생략하면 누락된 모든 필드의 오류를 반환한다")
   void reportsMissingFields() throws Exception {
     mockMvc
-        .perform(post("/api/auth/signup").contentType(MediaType.APPLICATION_JSON).content("{}"))
+        .perform(
+            post("/api/auth/signup")
+                .with(
+                    org.springframework.security.test.web.servlet.request
+                        .SecurityMockMvcRequestPostProcessors.csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{}"))
         .andExpect(status().isBadRequest())
         .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
         .andExpect(
@@ -187,6 +207,9 @@ class SignupControllerTest {
     mockMvc
         .perform(
             post("/api/auth/signup")
+                .with(
+                    org.springframework.security.test.web.servlet.request
+                        .SecurityMockMvcRequestPostProcessors.csrf())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsBytes(signup)))
         .andExpect(status().isBadRequest())
@@ -211,6 +234,9 @@ class SignupControllerTest {
     mockMvc
         .perform(
             post("/api/auth/signup")
+                .with(
+                    org.springframework.security.test.web.servlet.request
+                        .SecurityMockMvcRequestPostProcessors.csrf())
                 .session(previousSession)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsBytes(signup)))

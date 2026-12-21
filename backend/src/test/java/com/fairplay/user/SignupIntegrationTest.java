@@ -11,7 +11,6 @@ import com.fairplay.user.domain.User;
 import com.fairplay.user.domain.UserStatus;
 import com.fairplay.user.dto.SignupRequest;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import jakarta.servlet.http.HttpSession;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
@@ -55,6 +54,7 @@ class SignupIntegrationTest {
   }
 
   @Autowired MockMvc mockMvc;
+  @Autowired org.springframework.session.MapSessionRepository sessions;
   @Autowired ObjectMapper objectMapper;
   @Autowired UserRepository userRepository;
   @Autowired PasswordEncoder passwordEncoder;
@@ -72,6 +72,9 @@ class SignupIntegrationTest {
         mockMvc
             .perform(
                 post("/api/auth/signup")
+                    .with(
+                        org.springframework.security.test.web.servlet.request
+                            .SecurityMockMvcRequestPostProcessors.csrf())
                     .contentType(MediaType.APPLICATION_JSON)
                     .content(objectMapper.writeValueAsBytes(signup)))
             .andExpect(status().isCreated())
@@ -80,9 +83,20 @@ class SignupIntegrationTest {
             .andExpect(jsonPath("$.data.name").value(name))
             .andReturn();
 
-    HttpSession session = result.getRequest().getSession(false);
+    var session =
+        sessions.findById(
+            new String(
+                java.util.Base64.getDecoder()
+                    .decode(result.getResponse().getCookie("SESSION").getValue()),
+                java.nio.charset.StandardCharsets.UTF_8));
     assertThat(session).isNotNull();
-    Long userId = (Long) session.getAttribute("userId");
+    Long userId =
+        ((com.fairplay.user.LoginUser)
+                ((org.springframework.security.core.context.SecurityContext)
+                        session.getAttribute("SPRING_SECURITY_CONTEXT"))
+                    .getAuthentication()
+                    .getPrincipal())
+            .userId();
     assertThat(userId).isNotNull();
     assertThat(
             objectMapper
@@ -128,11 +142,30 @@ class SignupIntegrationTest {
 
     MvcResult result =
         mockMvc
-            .perform(post("/api/auth/signup").contentType(MediaType.APPLICATION_JSON).content(body))
+            .perform(
+                post("/api/auth/signup")
+                    .with(
+                        org.springframework.security.test.web.servlet.request
+                            .SecurityMockMvcRequestPostProcessors.csrf())
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(body))
             .andExpect(status().isCreated())
             .andReturn();
 
-    Long userId = (Long) result.getRequest().getSession(false).getAttribute("userId");
+    Long userId =
+        ((com.fairplay.user.LoginUser)
+                ((org.springframework.security.core.context.SecurityContext)
+                        sessions
+                            .findById(
+                                new String(
+                                    java.util.Base64.getDecoder()
+                                        .decode(
+                                            result.getResponse().getCookie("SESSION").getValue()),
+                                    java.nio.charset.StandardCharsets.UTF_8))
+                            .getAttribute("SPRING_SECURITY_CONTEXT"))
+                    .getAuthentication()
+                    .getPrincipal())
+            .userId();
     User user = userRepository.findById(userId).orElseThrow();
     assertThat(user.isNotifyOptIn()).isFalse();
     assertThat(passwordEncoder.matches(password, user.getPasswordHash())).isTrue();
@@ -152,6 +185,9 @@ class SignupIntegrationTest {
     mockMvc
         .perform(
             post("/api/auth/signup")
+                .with(
+                    org.springframework.security.test.web.servlet.request
+                        .SecurityMockMvcRequestPostProcessors.csrf())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsBytes(firstSignup)))
         .andExpect(status().isCreated());
@@ -159,6 +195,9 @@ class SignupIntegrationTest {
         mockMvc
             .perform(
                 post("/api/auth/signup")
+                    .with(
+                        org.springframework.security.test.web.servlet.request
+                            .SecurityMockMvcRequestPostProcessors.csrf())
                     .contentType(MediaType.APPLICATION_JSON)
                     .content(objectMapper.writeValueAsBytes(secondSignup)))
             .andExpect(status().isConflict())
