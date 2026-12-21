@@ -35,6 +35,9 @@ src/
 - API 호출은 `src/api`의 함수로만 한다. 컴포넌트·store에서 axios를 직접 import하지 않는다.
 - 모든 응답은 `ApiResponse<T>`이고, api 함수는 `unwrap()`으로 `data`를 꺼내 `T`를 반환한다.
 - 실패는 `ApiError`로 온다. 화면에는 `error.message`를 그대로 보여 주고, 분기는 `error.code`로만 한다. 프론트에서 오류 문구를 새로 만들지 않는다.
+- 라우트는 기본이 로그인 필요다. 로그인 없이 볼 수 있는 화면만 `meta.access: 'public'`, 로그인·회원가입은 `'guest'`로 적는다. 하단 탭바는 `meta.tab`이 있는 화면에만 나오고, 헤더(`AppHeader`·`NavHeader`)는 각 View가 넣는다.
+- 공개 화면에서 `/api/me/**`는 `useAuthStore`의 `status`가 `signedIn`일 때만 부른다. 비로그인으로 부르면 401을 받아 로그인 화면으로 이동한다.
+- 로그인에 성공하면 `markSignedIn(user)` 후 `router.replace(toSafeRedirect(router, route.query.redirect))`로 이동한다. `redirect` 값을 검사 없이 쓰지 않는다.
 - 상태값(`HELD` 등)을 화면 문구로 바꾸는 일은 `constants/statusLabels.ts`에서만 한다.
 - 남은 시간은 `useCountdown`(X-Server-Time 보정)으로 보여 준다. 0이 되면 서버 상태를 다시 조회하고, 만료 판단은 서버 응답을 따른다.
 - 색·간격·모서리는 `var(--fp-*)` 토큰만 쓴다. hex 값을 컴포넌트에 직접 쓰지 않는다. 360px 모바일 기준으로 만든다.
