@@ -9,6 +9,7 @@ import com.fairplay.event.domain.EventType;
 import com.fairplay.event.payload.OfferExpiredPayload;
 import com.fairplay.event.payload.ReservationCancelledPayload;
 import com.fasterxml.jackson.core.JsonParseException;
+import java.io.IOException;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -58,6 +59,7 @@ class ReservationEventConsumerIntegrationTest {
   private static final Duration TIMEOUT = Duration.ofSeconds(20);
 
   private static final String STOPPED_LOG = "kafka consumer stopped abnormally";
+  private static final String SKIPPED_LOG = "unreadable event skipped";
 
   /** 처리기에서 난 OutOfMemoryError 같은 JVM 수준의 Error를 대신한다. */
   private static class SimulatedError extends Error {}
@@ -157,7 +159,10 @@ class ReservationEventConsumerIntegrationTest {
     assertThat(count("SELECT COUNT(*) FROM outbox")).isEqualTo(1);
   }
 
-  /** Spring 기본 설정이면 일반 예외는 10번, ClassCastException은 1번만 시도하고 건너뛴다. */
+  /**
+   * Spring 기본 설정이면 일반 예외는 10번, ClassCastException은 1번만 시도하고 건너뛴다. checked 예외는 {@code @Transactional}
+   * 기본 설정이면 inbox가 커밋돼, 다시 받아도 중복으로 끝난다.
+   */
   static Stream<Arguments> handlerFailures() {
     return Stream.of(
         argumentSet("일반 예외 12번", 12, new IllegalStateException("DB 연결 끊김")),
@@ -165,20 +170,21 @@ class ReservationEventConsumerIntegrationTest {
         argumentSet(
             "읽을 수 없는 메시지처럼 보이는 예외",
             1,
-            new IllegalArgumentException(new JsonParseException(null, "처리기 안의 JSON 오류"))));
+            new IllegalArgumentException(new JsonParseException(null, "처리기 안의 JSON 오류"))),
+        argumentSet("checked 예외", 1, new IOException("처리기에서 새어 나온 checked 예외")));
   }
 
   @ParameterizedTest
   @MethodSource("handlerFailures")
   @DisplayName("처리기가 어떤 예외로 몇 번 실패해도 건너뛰지 않고, 뒤 이벤트는 성공한 다음에 처리한다")
-  void retriesUntilSuccessInOrder(int failures, RuntimeException failure) throws Exception {
+  void retriesUntilSuccessInOrder(int failures, Exception failure) throws Exception {
     UUID failing = UUID.randomUUID();
     UUID next = UUID.randomUUID();
     CANCELLED.on(
         failing,
         call -> {
           if (call <= failures) {
-            throw failure;
+            ReservationEventConsumerIntegrationTest.<RuntimeException>sneakyThrow(failure);
           }
         });
 
@@ -259,8 +265,8 @@ class ReservationEventConsumerIntegrationTest {
 
   @ParameterizedTest
   @MethodSource("unreadableMessages")
-  @DisplayName("읽을 수 없는 메시지면 건너뛰고 다음 정상 이벤트를 처리한다")
-  void skipsUnreadableMessage(String unreadable) throws Exception {
+  @DisplayName("읽을 수 없는 메시지면 ERROR 로그를 남기고 건너뛰어 다음 정상 이벤트를 처리한다")
+  void skipsUnreadableMessage(String unreadable, CapturedOutput output) throws Exception {
     UUID next = UUID.randomUUID();
 
     send(unreadable);
@@ -269,6 +275,10 @@ class ReservationEventConsumerIntegrationTest {
     awaitProcessed(next);
     assertThat(CANCELLED.calls()).containsExactly(next);
     assertThat(count("SELECT COUNT(*) FROM inbox")).isEqualTo(1);
+    assertThat(output.getAll().lines().filter(line -> line.contains(SKIPPED_LOG)))
+        .singleElement()
+        .asString()
+        .contains(" ERROR ", "partition=", "offset=");
   }
 
   @Test
@@ -290,6 +300,12 @@ class ReservationEventConsumerIntegrationTest {
     assertThat(EXPIRED.calls()).containsExactly(eventId);
     assertThat(EXPIRED.payload(eventId)).isEqualTo(new OfferExpiredPayload(9002L, 78L));
     assertThat(unprocessedEvents()).isEmpty();
+  }
+
+  /** handle()에 선언하지 않은 checked 예외를 {@code @SneakyThrows}처럼 그대로 던진다. */
+  @SuppressWarnings("unchecked")
+  private static <E extends Throwable> void sneakyThrow(Throwable failure) throws E {
+    throw (E) failure;
   }
 
   private ConcurrentMessageListenerContainer<?, ?> listenerContainer() {

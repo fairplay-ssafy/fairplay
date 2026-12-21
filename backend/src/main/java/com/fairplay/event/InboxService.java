@@ -31,7 +31,8 @@ class InboxService {
     this.consumerGroup = consumerGroup;
   }
 
-  @Transactional
+  // 기본 설정은 checked 예외에 커밋한다. 처리기에서 새어 나오면 inbox만 남아 재시도가 중복으로 끝나고 이벤트를 잃는다
+  @Transactional(rollbackFor = Exception.class)
   public void process(ReceivedEvent event) {
     EventPayload payload = event.payload();
     if (!inboxRecorder.insertIfAbsent(consumerGroup, event.eventId(), payload.eventType())) {
