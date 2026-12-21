@@ -20,8 +20,23 @@ spring:
     locations: classpath:db/migration
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    admin:
+      operation-timeout: 5s # Kafka가 꺼져 있어도 앱 시작이 오래 멈추지 않게 한다
+    producer:
+      acks: all
+      properties:
+        # OutboxPoller가 한 건씩 ack를 기다리므로 장애 때 한 건에 묶이는 시간을 줄인다.
+        # delivery.timeout.ms >= linger.ms + request.timeout.ms 이어야 한다
+        enable.idempotence: true
+        max.block.ms: 5000
+        request.timeout.ms: 5000
+        delivery.timeout.ms: 10000
   jackson:
     time-zone: Asia/Seoul
+  task:
+    scheduling:
+      pool:
+        size: 3 # 기본값 1이면 발행이 Kafka를 기다리는 동안 다른 스케줄이 밀린다
 
 server:
   servlet:
@@ -42,3 +57,6 @@ fairplay:
     minutes: 10
   kafka:
     topic: reservation-events
+  outbox:
+    poll-interval: 1s
+    batch-size: 100
