@@ -27,6 +27,7 @@ spring:
       properties:
         # OutboxPoller가 한 건씩 ack를 기다리므로 장애 때 한 건에 묶이는 시간을 줄인다.
         # delivery.timeout.ms >= linger.ms + request.timeout.ms 이어야 한다
+        # delivery.timeout.ms는 OutboxPoller.ACK_TIMEOUT(15초)보다 짧아야 한다
         enable.idempotence: true
         max.block.ms: 5000
         request.timeout.ms: 5000
