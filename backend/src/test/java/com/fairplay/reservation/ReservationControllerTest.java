@@ -1,0 +1,117 @@
+package com.fairplay.reservation;
+
+import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.fairplay.global.config.ClockConfig;
+import com.fairplay.global.config.ServerTimeHeaderFilter;
+import com.fairplay.global.error.BusinessException;
+import com.fairplay.global.error.ErrorCode;
+import com.fairplay.reservation.domain.ReservationStatus;
+import com.fairplay.reservation.domain.ReservationType;
+import com.fairplay.reservation.dto.HoldResult;
+import com.fairplay.reservation.dto.ReservationResponse;
+import com.fairplay.reservation.dto.SlotFullData;
+import java.time.OffsetDateTime;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+
+@WebMvcTest(ReservationController.class)
+@Import({ClockConfig.class, ServerTimeHeaderFilter.class})
+class ReservationControllerTest {
+
+  private static final Long USER_ID = 17L;
+  private static final Long SLOT_ID = 507L;
+  private static final ReservationResponse RESERVATION =
+      new ReservationResponse(
+          9001L,
+          "FP-1205-0012",
+          ReservationType.NORMAL,
+          ReservationStatus.HELD,
+          OffsetDateTime.parse("2026-12-05T15:20:00+09:00"),
+          6000);
+
+  @Autowired MockMvc mockMvc;
+  @MockitoBean ReservationService reservationService;
+
+  @Test
+  @DisplayName("새로 잡으면 201과 명세의 필드를 모두 담은 예약을 준다")
+  void returnsCreatedForNewHold() throws Exception {
+    given(reservationService.hold(USER_ID, SLOT_ID)).willReturn(new HoldResult(true, RESERVATION));
+
+    mockMvc
+        .perform(holdRequest("{\"slotId\": 507}").sessionAttr("userId", USER_ID))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.code").value("OK"))
+        .andExpect(jsonPath("$.data.length()").value(6))
+        .andExpect(jsonPath("$.data.reservationId").value(9001))
+        .andExpect(jsonPath("$.data.reservationNo").value("FP-1205-0012"))
+        .andExpect(jsonPath("$.data.type").value("NORMAL"))
+        .andExpect(jsonPath("$.data.status").value("HELD"))
+        .andExpect(jsonPath("$.data.expiresAt").value("2026-12-05T15:20:00+09:00"))
+        .andExpect(jsonPath("$.data.amount").value(6000));
+  }
+
+  @Test
+  @DisplayName("이미 잡은 예약이면 200과 그 예약을 준다")
+  void returnsOkForExistingHold() throws Exception {
+    given(reservationService.hold(USER_ID, SLOT_ID)).willReturn(new HoldResult(false, RESERVATION));
+
+    mockMvc
+        .perform(holdRequest("{\"slotId\": 507}").sessionAttr("userId", USER_ID))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.code").value("OK"))
+        .andExpect(jsonPath("$.data.reservationId").value(9001));
+  }
+
+  @Test
+  @DisplayName("마감이면 409 SLOT_FULL과 현재 대기 인원을 준다")
+  void returnsWaitingCountWhenFull() throws Exception {
+    given(reservationService.hold(USER_ID, SLOT_ID))
+        .willThrow(new BusinessException(ErrorCode.SLOT_FULL, new SlotFullData(3)));
+
+    mockMvc
+        .perform(holdRequest("{\"slotId\": 507}").sessionAttr("userId", USER_ID))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("SLOT_FULL"))
+        .andExpect(jsonPath("$.message").value(ErrorCode.SLOT_FULL.getMessage()))
+        .andExpect(jsonPath("$.data.waitingCount").value(3));
+  }
+
+  @Test
+  @DisplayName("세션이 없으면 401 UNAUTHORIZED를 주고 예약을 시도하지 않는다")
+  void rejectsWithoutSession() throws Exception {
+    mockMvc
+        .perform(holdRequest("{\"slotId\": 507}"))
+        .andExpect(status().isUnauthorized())
+        .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+
+    verifyNoInteractions(reservationService);
+  }
+
+  @Test
+  @DisplayName("slotId가 없으면 400 INVALID_INPUT과 필드 오류를 준다")
+  void rejectsMissingSlotId() throws Exception {
+    mockMvc
+        .perform(holdRequest("{}").sessionAttr("userId", USER_ID))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+        .andExpect(jsonPath("$.data.fields[0].field").value("slotId"));
+
+    verifyNoInteractions(reservationService);
+  }
+
+  private static MockHttpServletRequestBuilder holdRequest(String body) {
+    return post("/api/reservations").contentType(MediaType.APPLICATION_JSON).content(body);
+  }
+}
