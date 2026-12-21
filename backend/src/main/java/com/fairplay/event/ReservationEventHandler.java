@@ -15,6 +15,7 @@ import java.util.UUID;
  *   <li>트랜잭션에 참여한 Service가 던진 예외를 잡아서 삼키지 않는다. 트랜잭션이 이미 rollback-only라 커밋이 실패하고 계속 재시도된다.
  *   <li>예외를 던지면 성공할 때까지 횟수 제한 없이 재시도하고, 그동안 같은 파티션의 뒤 이벤트가 모두 기다린다. 대기자가 없는 것처럼 정상인
  *       상황은 예외로 던지지 않는다.
+ *   <li>Error는 재시도하지 않고 컨슈머가 멈춘다. 잡거나 RuntimeException으로 감싸지 않는다.
  * </ul>
  */
 public interface ReservationEventHandler<P extends EventPayload> {

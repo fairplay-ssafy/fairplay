@@ -19,6 +19,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -26,6 +27,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
@@ -48,10 +51,16 @@ import org.springframework.test.annotation.DirtiesContext;
   ReservationEventConsumerIntegrationTest.RecordingHandlersConfig.class
 })
 @DirtiesContext
+@ExtendWith(OutputCaptureExtension.class)
 class ReservationEventConsumerIntegrationTest {
 
   private static final Long SLOT_ID = 508L;
   private static final Duration TIMEOUT = Duration.ofSeconds(20);
+
+  private static final String STOPPED_LOG = "kafka consumer stopped abnormally";
+
+  /** 처리기에서 난 OutOfMemoryError 같은 JVM 수준의 Error를 대신한다. */
+  private static class SimulatedError extends Error {}
 
   private static final RecordingEventHandler<ReservationCancelledPayload> CANCELLED =
       new RecordingEventHandler<>(
@@ -85,14 +94,11 @@ class ReservationEventConsumerIntegrationTest {
    */
   @BeforeEach
   void awaitStableAssignment() {
-    ConcurrentMessageListenerContainer<?, ?> container =
-        (ConcurrentMessageListenerContainer<?, ?>)
-            listenerRegistry.getListenerContainers().iterator().next();
     await()
         .atMost(TIMEOUT)
         .until(
             () ->
-                container.getContainers().stream()
+                listenerContainer().getContainers().stream()
                     .map(child -> child.getAssignedPartitions().size())
                     .toList()
                     .equals(List.of(1, 1, 1)));
@@ -185,6 +191,50 @@ class ReservationEventConsumerIntegrationTest {
     assertThat(inboxCount(failing)).isEqualTo(1);
   }
 
+  @Test
+  @DisplayName("처리기가 Error를 던지면 재시도 없이 컨슈머가 멈추고 ERROR 로그를 남기며, 다시 켜면 같은 이벤트를 처리한다")
+  void stopsConsumerOnError(CapturedOutput output) throws Exception {
+    UUID eventId = UUID.randomUUID();
+    CANCELLED.on(
+        eventId,
+        call -> {
+          throw new SimulatedError();
+        });
+
+    try {
+      send(cancelled(eventId));
+
+      awaitStopped();
+      assertThat(CANCELLED.callCount(eventId)).isEqualTo(1);
+      assertThat(inboxCount(eventId)).isZero();
+      // 컨슈머 3개가 모두 멈추지만 로그는 원인이 된 컨슈머만 남긴다
+      assertThat(output.getAll().lines().filter(line -> line.contains(STOPPED_LOG)))
+          .singleElement()
+          .asString()
+          .contains(" ERROR ", "group=succession", "reason=ERROR");
+    } finally {
+      // 실패해도 리스너를 켜고 이 이벤트를 비워, 다음 테스트에 멈춘 리스너나 남은 이벤트를 넘기지 않는다
+      CANCELLED.on(eventId, call -> {});
+      listenerContainer().stop();
+      listenerContainer().start();
+      awaitProcessed(eventId);
+    }
+    assertThat(CANCELLED.callCount(eventId)).isEqualTo(2);
+  }
+
+  @Test
+  @DisplayName("리스너를 정상 종료하면 비정상 종료 로그를 남기지 않는다")
+  void logsNothingOnNormalStop(CapturedOutput output) {
+    try {
+      listenerContainer().stop();
+
+      awaitStopped();
+      assertThat(output.getAll()).doesNotContain(STOPPED_LOG);
+    } finally {
+      listenerContainer().start();
+    }
+  }
+
   static Stream<Arguments> unreadableMessages() {
     String eventId = UUID.randomUUID().toString();
     return Stream.of(
@@ -242,6 +292,11 @@ class ReservationEventConsumerIntegrationTest {
     assertThat(unprocessedEvents()).isEmpty();
   }
 
+  private ConcurrentMessageListenerContainer<?, ?> listenerContainer() {
+    return (ConcurrentMessageListenerContainer<?, ?>)
+        listenerRegistry.getListenerContainers().iterator().next();
+  }
+
   private void send(String value) throws Exception {
     kafkaTemplate.send(topic, SLOT_ID.toString(), value).get(10, TimeUnit.SECONDS);
   }
@@ -257,6 +312,11 @@ class ReservationEventConsumerIntegrationTest {
         }
         """
         .formatted(eventId);
+  }
+
+  /** 컨테이너는 컨슈머가 모두 종료 이벤트를 낸 다음에 목록을 비운다. 그래서 비었으면 종료 로그도 이미 남은 것이다. */
+  private void awaitStopped() {
+    await().atMost(TIMEOUT).until(() -> listenerContainer().getContainers().isEmpty());
   }
 
   /** inbox 행이 보이면 처리 트랜잭션이 커밋된 것이다. */
