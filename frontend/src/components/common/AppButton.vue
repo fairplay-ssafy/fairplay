@@ -14,7 +14,7 @@ const {
   loading = false,
   to,
 } = defineProps<{
-  variant?: 'primary' | 'secondary' | 'ghost'
+  variant?: 'primary' | 'secondary' | 'ghost' | 'danger'
   size?: 'large' | 'medium'
   type?: 'button' | 'submit'
   disabled?: boolean
@@ -34,6 +34,8 @@ const toneClass = computed(() => {
   // 로딩 중에는 disabled가 함께 와도 원래 색을 유지한다
   if (disabled && !loading) return 'bg-(--fp-bg-muted) text-(--fp-text-secondary)'
   if (variant === 'secondary') return 'bg-(--fp-brand-subtle) text-(--fp-brand-on-subtle)'
+  // 누름 색 토큰이 없어 기본 색 그대로 둔다. feedback-danger는 흰 글자와 대비가 낮아 쓰지 않는다
+  if (variant === 'danger') return 'bg-(--fp-text-danger) text-(--fp-text-inverse)'
   // 테두리를 안쪽 그림자로 그려 비활성(테두리 없음)과 크기가 같다
   if (variant === 'ghost')
     return 'bg-(--fp-bg-default) text-(--fp-text-primary) inset-ring inset-ring-(--fp-border-strong)'

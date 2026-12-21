@@ -8,10 +8,10 @@
 src/
 ├── api/            client.ts(axios 인스턴스 1개), 도메인별 호출 함수(reservation.ts …), types.ts
 ├── components/
-│   ├── common/     Figma 공통 컴포넌트: AppButton, StatusBadge, TimerChip, QueueBadge, SlotCard, NotificationItem …
+│   ├── common/     Figma 공통 컴포넌트: AppButton, StatusBadge, TimerChip, QueueBadge, SlotCard, NotificationItem, ConfirmModal, BottomSheet, EmptyState, AppToast …
 │   └── {domain}/   한 화면군에서만 쓰는 컴포넌트
 ├── views/          라우트 단위 화면: ReservationDetailView.vue (dev/는 개발 서버에서만 여는 화면)
-├── stores/         Pinia: useAuthStore, useNotificationStore
+├── stores/         Pinia: useAuthStore, useNotificationStore, useToastStore
 ├── composables/    useCountdown, usePolling
 ├── router/
 ├── constants/      statusLabels.ts (상태값 → 화면 문구)
@@ -48,6 +48,11 @@ src/
 - polling(10초)은 탭이 백그라운드에서 돌아오면(`visibilitychange`) 즉시 다시 조회한다.
 - 글자가 있는 동작 버튼(CTA·카드 버튼)은 `AppButton`을 쓴다. 아이콘 버튼·칩·탭은 `<button>`으로 만든다. Primary는 한 화면에 1개, Large는 하단 CTA, Medium은 카드 안에 쓴다. `class`로는 폭과 바깥 여백만 준다 (`w-full`, `flex-1`). 위치 고정은 감싸는 요소에 준다.
 - 요청 중에는 버튼을 비활성화한다 (중복 클릭 방지). `AppButton`에 `:loading`을 넘기면 된다. 다른 화면으로 가는 버튼은 클릭 핸들러 대신 `to`를 쓴다.
+- 토스트는 `useToastStore()`의 `success(message)`·`error(message)`로 띄운다. 자동으로 뜨지 않으므로 화면이 `error.message`를 넘긴다. `AppToast`는 `App.vue`에만 둔다. 401 `UNAUTHORIZED`는 로그인 화면으로 이동하므로 토스트를 띄우지 않는다.
+- 되돌릴 수 없는 동작은 `ConfirmModal`로 확인받는다. 확인을 눌러도 스스로 닫히지 않는다. 요청 중에는 `:loading`을 넘기고, 성공하면 화면이 `open`을 끄고, 실패하면 열어 둔 채 오류 토스트를 띄운다.
+- 바텀시트는 `BottomSheet`를 쓴다. 버튼은 `#actions`에 `AppButton class="w-full"`로 넣고, 요청 중에는 시트와 버튼에 모두 `:loading`을 넘긴다.
+- 새 모달·시트는 `OverlayBase` 위에 만든다. 배경 `inert`, Esc, 포커스, 스크롤 잠금을 여기서만 다룬다 (`adr/17-custom-overlay.md`). 화면에서 `OverlayBase`를 직접 쓰지 않는다.
+- 닫은 뒤 누른 버튼이 사라지면(목록 카드 취소 등) 포커스가 돌아갈 곳이 없으므로 화면이 포커스 위치를 정한다.
 - `components/common/`에 컴포넌트를 추가하면 `/dev/components`(`views/dev/ComponentPreviewView.vue`)에도 변형을 넣는다.
 - `any` 금지, `// @ts-ignore` 금지.
 

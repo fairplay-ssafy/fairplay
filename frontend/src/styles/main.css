@@ -9,3 +9,8 @@ body {
   color: var(--fp-text-primary);
   background: var(--fp-bg-muted);
 }
+
+/* 화면 안의 z-index가 body에 그리는 오버레이·토스트 위로 올라오지 않게 한다 */
+#app {
+  isolation: isolate;
+}
