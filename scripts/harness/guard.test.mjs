@@ -33,6 +33,38 @@ test('보호 브랜치에서 커밋하면 막는다', () => {
   assert.equal(evaluate(bash('git commit -m "x"'), onFeature), null);
 });
 
+test('git 전역 옵션이 앞에 와도 막는다', () => {
+  assert.ok(evaluate(bash('git -C /repo push origin develop'), onFeature));
+  assert.ok(evaluate(bash('git -c push.default=current push origin develop'), onFeature));
+  assert.ok(evaluate(bash('git --no-pager push origin develop'), onFeature));
+  assert.ok(evaluate(bash('git --git-dir=/repo/.git push origin develop'), onFeature));
+  assert.ok(evaluate(bash('git -C /repo push --force origin feat/12-x'), onFeature));
+  assert.ok(evaluate(bash('git -C /repo commit -m "x"'), onDevelop));
+  assert.equal(evaluate(bash('git -C /repo push -u origin feat/12-x'), onFeature), null);
+});
+
+test('여러 줄 명령은 줄마다 검사한다', () => {
+  assert.ok(evaluate(bash('git status\ngit push origin develop'), onFeature));
+  assert.ok(evaluate(bash('git push \\\n  origin develop'), onFeature));
+  assert.equal(evaluate(bash('git push -u origin feat/12-x\ngh pr create --base develop'), onFeature), null);
+});
+
+test('따옴표나 heredoc 안의 글은 명령으로 보지 않는다', () => {
+  const heredoc = (first, body, rest = '') => `${first} <<'EOF'\n${body}\nEOF\n${rest}`;
+  assert.equal(evaluate(bash('gh pr create --body "예:\ngit push origin develop\n"'), onFeature), null);
+  assert.equal(evaluate(bash(heredoc('cat > body.md', 'git push origin develop')), onFeature), null);
+  // 본문의 짝이 안 맞는 따옴표가 뒤의 진짜 명령을 가리지 않는다
+  assert.ok(evaluate(bash(heredoc('cat > body.md', "it's", "git push origin develop\necho 'x'")), onFeature));
+  assert.ok(evaluate(bash(heredoc('cat > body.md', 'x', 'git push origin develop')), onFeature));
+  assert.ok(evaluate(bash("cat <<EOF && git push origin develop\nx\nEOF"), onFeature));
+});
+
+test('셸이 실행하는 문자열은 검사한다', () => {
+  assert.ok(evaluate(bash('bash -c "cd x && git push origin develop"'), onFeature));
+  assert.ok(evaluate(bash("bash <<'EOF'\ngit push origin develop\nEOF"), onFeature));
+  assert.equal(evaluate(bash('bash -c "git push origin feat/12-x"'), onFeature), null);
+});
+
 test('테스트 파일 삭제를 막는다', () => {
   assert.ok(evaluate(bash('rm backend/src/test/java/com/fairplay/FooTest.java'), onFeature));
   assert.ok(evaluate(bash('git rm -r backend/src/test'), onFeature));

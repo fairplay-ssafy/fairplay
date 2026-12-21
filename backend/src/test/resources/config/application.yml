@@ -1,0 +1,13 @@
+# 테스트 공통 설정. 메인 application.yml 위에 덮어쓴다.
+# src/test/resources/application.yml로 두면 메인 설정 파일을 통째로 가리므로 config/ 아래에 둔다.
+spring:
+  kafka:
+    listener:
+      auto-startup: false # 발행 테스트가 만든 이벤트를 뒤에서 처리하지 않게 한다. 소비 테스트만 켠다
+fairplay:
+  scheduling:
+    enabled: false # 스케줄 메서드는 테스트가 직접 부른다
+  kafka:
+    retry:
+      initial-interval: 10ms
+      max-interval: 50ms

@@ -19,13 +19,13 @@ const tone = computed(
 
 <template>
   <span
-    class="inline-flex items-center px-2 py-0.5 text-xs font-semibold"
+    class="type-label inline-flex h-[24px] shrink-0 items-center gap-(--fp-space-4) rounded-(--fp-radius-sm) px-(--fp-space-8) py-(--fp-space-4) whitespace-nowrap"
     :style="{
       background: `var(--fp-status-${tone}-bg)`,
       color: `var(--fp-status-${tone}-fg)`,
-      borderRadius: 'var(--fp-radius-sm)',
     }"
   >
+    <span class="size-[6px] rounded-(--fp-radius-full) bg-current" aria-hidden="true"></span>
     {{ reservationStatusLabels[status] }}
   </span>
 </template>

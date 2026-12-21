@@ -54,3 +54,12 @@ export type WaitlistStatus =
 export interface ServerTimeResponse {
   serverTime: string
 }
+
+/** GET /api/me (docs/api-spec.md 3번) */
+export interface MeResponse {
+  userId: number
+  email: string
+  name: string
+  notifyOptIn: boolean
+  isDemo: boolean
+}

@@ -7,7 +7,7 @@ developer_instructions = '''
 ## 시작 전에 읽을 것
 
 1. `frontend/AGENTS.md` 전체
-2. 이슈의 "완료 조건"과 화면 설명 (Figma Wireframes V2의 문구·배치를 이슈 본문에 옮겨 둔 것이 기준이다)
+2. 이슈의 "완료 조건"과 화면 설명. 문구·배치 기준은 Figma Design이다. 이슈 본문은 Wireframes V2에서 옮긴 것일 수 있으니, 계획에 Design과 다른 점이 적혀 있으면 계획을 따른다
 3. `docs/api-spec.md`에서 이 화면이 부르는 API
 4. 이미 있는 것: `src/api/client.ts`, `src/api/types.ts`, `src/styles/tokens.css`, `src/constants/statusLabels.ts`, `src/composables/`, `src/components/common/`
 
