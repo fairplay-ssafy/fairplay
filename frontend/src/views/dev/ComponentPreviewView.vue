@@ -13,6 +13,7 @@ import QueueBadge from '@/components/common/QueueBadge.vue'
 import StatusBadge from '@/components/common/StatusBadge.vue'
 import TimerChip from '@/components/common/TimerChip.vue'
 import { useCountdown } from '@/composables/useCountdown'
+import { usePolling } from '@/composables/usePolling'
 import { useToastStore } from '@/stores/useToastStore'
 
 const timerSamples = [582_000, 48_000, 0]
@@ -20,12 +21,41 @@ const statuses: ReservationStatus[] = ['HELD', 'CONFIRMED', 'CANCELLED', 'EXPIRE
 const variants = ['primary', 'secondary', 'ghost', 'danger'] as const
 const sizes = ['large', 'medium'] as const
 
-// 1분 경계와 만료를 이어서 볼 수 있게 65초로 시작한다
-function after65Seconds(): string {
-  return new Date(Date.now() + getServerTimeOffsetMs() + 65_000).toISOString()
+function afterSeconds(seconds: number): string {
+  return new Date(Date.now() + getServerTimeOffsetMs() + seconds * 1000).toISOString()
 }
-const expiresAt = ref<string | null>(after65Seconds())
-const { remainingMs, label } = useCountdown(expiresAt)
+// 1분 경계와 만료를 이어서 볼 수 있게 65초로 시작한다
+const expiresAt = ref<string | null>(afterSeconds(65))
+const expireCount = ref(0)
+const { remainingMs, label } = useCountdown(expiresAt, {
+  onExpire: () => {
+    expireCount.value += 1
+  },
+})
+
+// 가짜 조회. 겹침과 늦은 응답을 볼 수 있게 느린 응답(5초)을 주기(3초)보다 길게 둔다
+const isPollingEnabled = ref(true)
+const isPollingSlow = ref(false)
+const isPollingFailing = ref(false)
+const requestCount = ref(0)
+const inFlightCount = ref(0)
+
+async function fetchSample(): Promise<string> {
+  requestCount.value += 1
+  inFlightCount.value += 1
+  const number = requestCount.value
+  const willReject = isPollingFailing.value
+  await new Promise((resolve) => setTimeout(resolve, isPollingSlow.value ? 5000 : 300))
+  inFlightCount.value -= 1
+  if (willReject) throw sampleError
+  return `${number}번째 조회`
+}
+
+const {
+  data: pollingData,
+  error: pollingError,
+  refresh: refreshPolling,
+} = usePolling(fetchSample, 3000, { enabled: isPollingEnabled })
 
 const clickCount = ref(0)
 const isSubmitting = ref(false)
@@ -145,9 +175,49 @@ onUnmounted(() => {
         <TimerChip :remaining-ms="remainingMs" />
         <TimerChip :remaining-ms="remainingMs" compact />
       </div>
-      <AppButton variant="ghost" size="medium" @click="expiresAt = after65Seconds()">
-        다시 시작
-      </AppButton>
+      <div class="preview-row">
+        <AppButton variant="ghost" size="medium" @click="expiresAt = afterSeconds(65)">
+          다시 시작
+        </AppButton>
+        <AppButton variant="ghost" size="medium" @click="expiresAt = afterSeconds(3)">
+          3초
+        </AppButton>
+        <AppButton variant="ghost" size="medium" @click="expiresAt = afterSeconds(-60)">
+          지난 기한
+        </AppButton>
+        <AppButton variant="ghost" size="medium" @click="expiresAt = null">기한 없음</AppButton>
+      </div>
+      <p class="type-body-s">
+        onExpire 횟수 <span data-testid="expire-count">{{ expireCount }}</span>
+      </p>
+    </section>
+
+    <section class="preview-section">
+      <h2 class="type-title-s">usePolling (3초)</h2>
+      <p class="type-body-s">
+        요청 횟수 <span data-testid="polling-requests">{{ requestCount }}</span>
+      </p>
+      <p class="type-body-s">
+        진행 중 <span data-testid="polling-in-flight">{{ inFlightCount }}</span>
+      </p>
+      <p class="type-body-s">
+        data: <span data-testid="polling-data">{{ pollingData ?? '없음' }}</span>
+      </p>
+      <p class="type-body-s">
+        error: <span data-testid="polling-error">{{ pollingError?.message ?? '없음' }}</span>
+      </p>
+      <div class="preview-row">
+        <AppButton variant="ghost" size="medium" @click="refreshPolling">즉시 조회</AppButton>
+        <AppButton variant="ghost" size="medium" @click="isPollingEnabled = !isPollingEnabled">
+          enabled {{ isPollingEnabled ? '끄기' : '켜기' }}
+        </AppButton>
+        <AppButton variant="ghost" size="medium" @click="isPollingSlow = !isPollingSlow">
+          느린 응답 {{ isPollingSlow ? '끄기' : '켜기' }}
+        </AppButton>
+        <AppButton variant="ghost" size="medium" @click="isPollingFailing = !isPollingFailing">
+          실패 {{ isPollingFailing ? '끄기' : '켜기' }}
+        </AppButton>
+      </div>
     </section>
 
     <section class="preview-section">
