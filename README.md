@@ -36,5 +36,6 @@ cd frontend && npm ci && npm run dev
 | [docs/api-spec.md](./docs/api-spec.md) | API 명세, 오류 코드 |
 | [docs/erd.md](./docs/erd.md) · [docs/schema.sql](./docs/schema.sql) | ERD, 상태 흐름, 정합성 검사 쿼리, DDL |
 | [docs/events.md](./docs/events.md) | 이벤트·토픽·payload |
+| [adr/](./adr/README.md) | 설계 결정과 이유 (ADR) |
 | [AGENTS.md](./AGENTS.md) | AI 도구(Claude Code, Codex) 작업 가이드 |
 | [HARNESS.md](./HARNESS.md) | AI 하네스(hook·스킬) 준비와 사용법 |

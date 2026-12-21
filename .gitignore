@@ -8,6 +8,9 @@
 # AI 도구 개인 설정 (공용 설정 .claude/settings.json, .codex/hooks.json은 커밋)
 .claude/settings.local.json
 
+# 이슈별 작업 기록 (계획·작업 내역). 로컬에만 둔다
+/.work/
+
 # OS · IDE
 .DS_Store
 Thumbs.db

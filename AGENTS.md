@@ -14,12 +14,16 @@
 
 문서와 코드가 다르면 문서를 따르고, 다른 점을 사용자에게 알린다.
 
+코드 설계 결정과 이유는 `adr/`에 있다. 구현 전에 파일 이름을 훑어 관련 ADR을 읽고 따른다. 따르기 어려우면 멈추고 사용자에게 묻는다. ADR과 `docs/`가 다르면 `docs/`를 따른다.
+
 ## 구조
 
 ```
 backend/   Spring Boot 3.5 · Java 21 · JPA · Kafka · Flyway (앱 1개, 스키마 1개)
 frontend/  Vue 3 · TypeScript · Vite · Pinia · Tailwind
 docs/      기준 문서
+adr/       설계 결정 기록 (ADR)
+.work/     이슈별 작업 기록 (로컬 전용, 커밋하지 않음)
 docker-compose.yml  로컬 MySQL 8 · Kafka(KRaft)
 ```
 
@@ -52,6 +56,20 @@ cd frontend && npm ci && npm run lint:check && npm run format:check && npm run b
 - 응답은 컨트롤러에서 `return ApiResponse.ok(dto)`로 감싼다. DTO는 `record`, 엔티티는 반환하지 않는다.
 - 오류는 `throw new BusinessException(ErrorCode.X)`. 새 오류 코드를 만들지 않는다.
 - 프론트: API는 `src/api` 함수로만 부르고, `any`를 쓰지 않고, 오류 문구는 서버 `message`를 그대로 쓰고, 색은 `var(--fp-*)` 토큰만 쓴다.
+
+## 작업 기록
+
+작성자가 PR의 "왜 이렇게 했는지"를 직접 쓸 때 보는 자료다. 스킬 없이 이어서 작업할 때도 남긴다. 메인 대화만 쓰고, 에이전트는 보고서로 알린다.
+
+- `.work/{이슈번호}/plan.md`: 사용자가 확인한 계획. `start-issue`가 저장한다. 나중에 계획이 바뀌어도 고치지 않고 `log.md`에 적는다.
+- `.work/{이슈번호}/log.md`: 작업 브랜치에서 커밋할 때마다 끝에 추가한다. 이슈 번호는 브랜치 이름에서 읽는다. 해당하는 줄만 쓰고, 없으면 제목만 남긴다. diff로 알 수 있는 내용은 쓰지 않는다.
+  ```markdown
+  ## {커밋 제목}
+  - 계획과 달라진 점: 무엇이, 왜
+  - 막혔던 점 / 버린 방법: 무엇을, 왜
+  ```
+- 다른 방법을 검토한 끝에 내린, 나중에 이유를 물을 만한 결정이 나오면 ADR로 남길지 사용자에게 묻고 `write-adr` 스킬로 쓴다. 기준은 `adr/README.md`.
+- 이유를 모르면 지어내지 않고 "이유 확인 필요"라고 쓴다. 비밀값은 쓰지 않는다.
 
 ## 멈추고 사용자에게 물어볼 것
 
