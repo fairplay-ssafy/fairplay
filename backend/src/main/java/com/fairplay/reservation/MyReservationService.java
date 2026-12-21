@@ -1,6 +1,11 @@
 package com.fairplay.reservation;
 
+import com.fairplay.global.error.BusinessException;
+import com.fairplay.global.error.ErrorCode;
 import com.fairplay.reservation.domain.ReservationStatus;
+import com.fairplay.reservation.dto.ActiveReservationListResponse;
+import com.fairplay.reservation.dto.ActiveReservationResponse;
+import com.fairplay.reservation.dto.MyReservationDetailResponse;
 import com.fairplay.reservation.dto.MyReservationListResponse;
 import com.fairplay.reservation.dto.MyReservationListResponse.Counts;
 import com.fairplay.reservation.dto.MyReservationResponse;
@@ -43,6 +48,29 @@ public class MyReservationService {
             .toList();
     return new MyReservationListResponse(
         new Counts(upcomingCount, rows.size() - upcomingCount), items);
+  }
+
+  /** 없는 예약이면 404, 남의 예약이면 403이다. */
+  @Transactional(readOnly = true)
+  public MyReservationDetailResponse getMyReservation(Long userId, Long reservationId) {
+    MyReservationReader.DetailRow row =
+        myReservationReader
+            .findDetail(reservationId)
+            .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+    if (!row.ownerId().equals(userId)) {
+      throw new BusinessException(ErrorCode.FORBIDDEN);
+    }
+    return row.reservation();
+  }
+
+  /** 홈 결제 필요 카드. 예정 탭의 HELD와 같은 예약을 같은 순서로 준다. */
+  @Transactional(readOnly = true)
+  public ActiveReservationListResponse getActiveReservations(Long userId) {
+    return new ActiveReservationListResponse(
+        myReservationReader.findHeld(userId).stream()
+            .sorted(UPCOMING_ORDER)
+            .map(ActiveReservationResponse::from)
+            .toList());
   }
 
   private static boolean isHeld(MyReservationResponse reservation) {

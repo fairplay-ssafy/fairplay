@@ -62,6 +62,8 @@ management:
 fairplay:
   hold:
     minutes: 10
+  cancel:
+    deadline-minutes: 60 # 이용 시작 몇 분 전까지 취소할 수 있는지. 정확히 이 시각부터 취소 불가. 예약 상세와 예약 취소(#58)가 함께 쓴다
   kafka:
     topic: reservation-events
     consumer-group: succession # inbox.consumer_group에도 같은 값을 쓴다. 바꾸면 이미 처리한 이벤트를 다시 처리한다
