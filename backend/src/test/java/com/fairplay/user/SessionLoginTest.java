@@ -2,14 +2,16 @@ package com.fairplay.user;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import jakarta.servlet.http.HttpSession;
+import java.util.UUID;
 import java.util.concurrent.*;
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.RepeatedTest;
 import org.springframework.mock.web.*;
 
 class SessionLoginTest {
   private static final long TIMEOUT_SECONDS = 30;
 
-  @Test
+  @RepeatedTest(50)
   @org.junit.jupiter.api.DisplayName("동시 로그인이 이전 세션 무효화로 경합해도 서로 다른 새 세션을 만든다")
   void concurrentLoginsReplaceInvalidatedSessionIndependently() throws Exception {
     var previous = new ContendedSession();
@@ -44,7 +46,19 @@ class SessionLoginTest {
   }
 
   private static jakarta.servlet.http.HttpSession login(Long id, MockHttpSession previous) {
-    var request = new MockHttpServletRequest();
+    var request =
+        new MockHttpServletRequest() {
+          @Override
+          public HttpSession getSession(boolean create) {
+            HttpSession session = super.getSession(false);
+            if (session == null && create) {
+              // MockHttpSession의 기본 ID 카운터는 동시 생성에 안전하지 않다.
+              session = new MockHttpSession(getServletContext(), UUID.randomUUID().toString());
+              setSession(session);
+            }
+            return session;
+          }
+        };
     request.setSession(previous);
     try {
       new SessionLogin().login(id, request, new MockHttpServletResponse());
