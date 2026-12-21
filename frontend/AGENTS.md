@@ -50,7 +50,7 @@ src/
 - 요청 중에는 버튼을 비활성화한다 (중복 클릭 방지). `AppButton`에 `:loading`을 넘기면 된다. 다른 화면으로 가는 버튼은 클릭 핸들러 대신 `to`를 쓴다.
 - 토스트는 `useToastStore()`의 `success(message)`·`error(message)`로 띄운다. 자동으로 뜨지 않으므로 화면이 `error.message`를 넘긴다. `AppToast`는 `App.vue`에만 둔다. 401 `UNAUTHORIZED`는 로그인 화면으로 이동하므로 토스트를 띄우지 않는다.
 - 되돌릴 수 없는 동작은 `ConfirmModal`로 확인받는다. 확인을 눌러도 스스로 닫히지 않는다. 요청 중에는 `:loading`을 넘기고, 성공하면 화면이 `open`을 끄고, 실패하면 열어 둔 채 오류 토스트를 띄운다.
-- 바텀시트는 `BottomSheet`를 쓴다. 버튼은 `#actions`에 `AppButton class="w-full"`로 넣고, 요청 중에는 시트와 버튼에 모두 `:loading`을 넘긴다.
+- 바텀시트는 `BottomSheet`를 쓴다. 버튼은 `#actions`에 `AppButton class="w-full"`로 넣고, 요청 중에는 시트와 버튼에 모두 `:loading`을 넘긴다. 토스트가 시트 버튼을 가리므로 시트를 닫고 토스트를 띄운다. 시트를 열어 둔 채 오류를 알려야 하는 화면은 그 이슈(#52)에서 방법을 정한다.
 - 새 모달·시트는 `OverlayBase` 위에 만든다. 배경 `inert`, Esc, 포커스, 스크롤 잠금을 여기서만 다룬다 (`adr/17-custom-overlay.md`). 화면에서 `OverlayBase`를 직접 쓰지 않는다.
 - 닫은 뒤 누른 버튼이 사라지면(목록 카드 취소 등) 포커스가 돌아갈 곳이 없으므로 화면이 포커스 위치를 정한다.
 - `components/common/`에 컴포넌트를 추가하면 `/dev/components`(`views/dev/ComponentPreviewView.vue`)에도 변형을 넣는다.
