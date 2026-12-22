@@ -293,6 +293,8 @@ CSRF 토큰은 로그인·회원가입 전에 공개 `GET /api/time`으로 발�
 | `FAIL` | 결제 실패, 자리는 유지 | 200 | `{ "paymentId": 42, "status": "FAILED", "reservationStatus": "HELD", "expiresAt": "..." }` |
 | `DELAY` | 결과 대기 | 202 | `{ "paymentId": 43, "status": "PENDING", "reservationStatus": "HELD", "expiresAt": "..." }` |
 
+- 단계별 적용 범위: #47에서는 `APPROVE`·`FAIL`을 구현한다. #48 완료 전 `DELAY` 요청은 400 `INVALID_INPUT`으로 거절하며, 입력 오류의 `data.fields`에 `scenario`를 표시한다. #48에서 이 임시 제한을 제거하고 위 표의 `DELAY` 202 응답과 아래 지연 결제 처리를 구현한다.
+- 무료 시설(`price = 0`)도 같은 임시 예약·테스트 결제 흐름을 거친다. 결제 금액은 0원이며 `APPROVE`는 예약 확정, `FAIL`은 자리·기한 유지다. 결제 단계 생략이나 자동 확정은 하지 않는다.
 - 같은 `idempotencyKey`로 다시 오면 새 결제 시도를 만들지 않고 처음 결과를 같은 형태로 반환. 같은 키가 다른 예약에 쓰이면 400 `INVALID_INPUT`
 - 승인 판정: `UPDATE reservation SET status='CONFIRMED' WHERE id=? AND status='HELD' AND expires_at > NOW(6)`. 승계 예약이면 연결된 대기도 `ASSIGNED`
 - `DELAY`: `payment.pg_respond_at = 지금 + 지연 시간`으로 저장하고, 앱 안 지연 결제 처리기가 그 시각이 지나면 승인 처리. 예약이 이미 만료면 `REFUNDED`(사유 `LATE_APPROVAL`) + `REFUNDED` 알림
@@ -300,7 +302,6 @@ CSRF 토큰은 로그인·회원가입 전에 공개 `GET /api/time`으로 발�
   - 409 `PAYMENT_EXPIRED` + `data: { "type": "NORMAL" }` — 기한 지남. `type`이 `SUCCESSION`이면 승계 문구 (PAY-e / PAY-h)
   - 409 `PAYMENT_IN_PROGRESS` + `data: { "paymentId": 43 }` — 결과를 기다리는 결제가 이미 있음
   - 409 `INVALID_STATE` — 이미 확정·취소된 예약
-  - 무료 시설(`price = 0`) 처리 ❓ (아래 12번)
 
 ### GET /api/payments/{paymentId} — 결제 시도 상태
 
@@ -579,7 +580,7 @@ CSRF 토큰은 로그인·회원가입 전에 공개 `GET /api/time`으로 발�
 
 - [x] 성공 응답 형식 → 성공·실패 모두 `ApiResponse<T> { code, message, data }`로 감싸고, 컨트롤러에서 `ApiResponse.ok(dto)`로 직접 생성 (2026-12-11 결정)
 - [ ] 결제 응답 지연 polling 주기 2초, `DELAY` 응답 202 — 5번 [제안]
-- [ ] 무료 시설(`price = 0`) — 결제 단계 없이 바로 확정할지, 0원 결제창을 그대로 거칠지 (명세서 부록 E-2d)
+- [x] 무료 시설(`price = 0`) — 0원도 같은 임시 예약·테스트 결제 흐름을 거친다. 결제 단계 생략이나 자동 확정은 하지 않는다 (2026-12-22 결정, #136).
 - [ ] 내 예약이 있는 슬롯에 대기 등록할 때 코드·문구 — 7번
 - [ ] `INVALID_STATE` 상황별 문구 (지금은 승계 만료 문구 하나뿐)
 - [ ] 위치 권한 거부 시 기본 좌표 (명세서 부록 E-3)
