@@ -25,7 +25,7 @@ const meta = computed(() => [item.areaName, item.sports.join(', ')].filter(Boole
 <template>
   <RouterLink
     :to="to"
-    class="flex items-center gap-(--fp-space-12) rounded-(--fp-radius-lg) border border-(--fp-border-default) bg-(--fp-bg-default) py-(--fp-space-12) pr-(--fp-space-16) pl-(--fp-space-12)"
+    class="flex items-center gap-(--fp-space-12) rounded-(--fp-radius-lg) border border-(--fp-border-default) bg-(--fp-bg-default) py-(--fp-space-12) pr-(--fp-space-16) pl-(--fp-space-12) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--fp-border-brand)"
   >
     <!-- 사진 자리. 시설 사진은 상세(#38)에서 보여 준다 -->
     <div

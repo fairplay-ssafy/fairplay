@@ -73,7 +73,11 @@ const isLoading = computed(() => hasCondition.value && !current.value && !curren
 </script>
 
 <template>
-  <SearchBar :initial-value="searchLabel" :autofocus="!hasCondition" />
+  <SearchBar
+    :initial-value="searchLabel"
+    :autofocus="!hasCondition"
+    @resubmit="hasCondition && load()"
+  />
 
   <main class="flex flex-1 flex-col bg-(--fp-bg-default)" :aria-busy="isLoading">
     <!-- 쿼리 없는 /search는 검색 입력 화면이다. 최근 검색·바로 찾기는 #40 -->

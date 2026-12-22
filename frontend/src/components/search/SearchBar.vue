@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onMounted, ref, useTemplateRef, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { isNavigationFailure, NavigationFailureType, useRouter } from 'vue-router'
 
 import AppIcon from '@/components/common/AppIcon.vue'
 import { useGoBack } from '@/composables/useGoBack'
@@ -14,6 +14,9 @@ const { initialValue, autofocus = false } = defineProps<{
   initialValue: string
   autofocus?: boolean
 }>()
+
+// 지금과 같은 검색어로 다시 제출하면 주소가 바뀌지 않는다. 그때 화면이 다시 조회하도록 알린다 (오류 뒤 다시 시도)
+const emit = defineEmits<{ resubmit: [] }>()
 
 const router = useRouter()
 const goBack = useGoBack('/')
@@ -36,7 +39,9 @@ function submit(): void {
   const q = query.value.trim()
   if (!q) return
   input.value?.blur()
-  void router.push({ name: 'search', query: { q } })
+  void router.push({ name: 'search', query: { q } }).then((failure) => {
+    if (isNavigationFailure(failure, NavigationFailureType.duplicated)) emit('resubmit')
+  })
 }
 
 function clear(): void {
