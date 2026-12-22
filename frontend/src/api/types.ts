@@ -202,6 +202,25 @@ export interface ActiveReservationListResponse {
   items: ActiveReservationItem[]
 }
 
+/**
+ * POST /api/reservations 201·200 (docs/api-spec.md 5번). 유료는 HELD, 무료는 CONFIRMED·expiresAt null·amount 0.
+ * 200은 이 슬롯에 이미 진행 중인 내 예약을 그대로 돌려준 것이라 모양이 같다
+ */
+export interface ReservationResponse {
+  reservationId: number
+  reservationNo: string
+  type: ReservationType
+  status: ReservationStatus
+  expiresAt: string | null
+  /** 원 단위. 무료는 0 */
+  amount: number
+}
+
+/** POST /api/reservations 409 SLOT_FULL의 data. 지금 이 슬롯의 대기 인원 */
+export interface SlotFullData {
+  waitingCount: number
+}
+
 /** POST /api/reservations/{reservationId}/cancel (docs/api-spec.md 5번) */
 export interface CancelReservationResponse {
   reservationId: number
