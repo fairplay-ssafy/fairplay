@@ -33,7 +33,7 @@ const emit = defineEmits<{ cancel: [] }>()
       class="mt-(--fp-space-12) w-full"
       variant="secondary"
       size="medium"
-      :aria-label="`${item.slot.facilityName} ${formatSlotPeriod(item.slot.startAt, item.slot.endAt)} 대기 취소`"
+      :aria-label="`${item.slot.facilityName} ${formatSlotPeriod(item.slot.startAt, item.slot.endAt)} ${item.slot.spaceName} 대기 취소`"
       @click="emit('cancel')"
     >
       대기 취소

@@ -36,7 +36,9 @@ const isModalOpen = computed({
 /** 모달이 닫히고 누른 버튼이 사라졌으면 포커스를 건수 줄이나 빈 상태로 옮긴다 */
 async function restoreFocus(): Promise<void> {
   await nextTick()
-  if (document.activeElement && document.activeElement !== document.body) return
+  // 닫히는 전환 동안에는 포커스가 inert가 된 모달 안에 남아 있을 수 있다
+  const active = document.activeElement
+  if (active && active !== document.body && !active.closest('[inert]')) return
   const fallback = summaryRef.value ?? emptyRef.value
   fallback?.focus({ preventScroll: true })
 }
