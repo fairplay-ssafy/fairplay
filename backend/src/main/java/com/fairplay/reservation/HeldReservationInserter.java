@@ -1,5 +1,6 @@
 package com.fairplay.reservation;
 
+import java.util.function.Function;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
@@ -9,7 +10,7 @@ import org.springframework.jdbc.support.KeyHolder;
 import org.springframework.stereotype.Component;
 
 /**
- * 선착순 임시 예약(NORMAL, HELD) 1행을 INSERT한다.
+ * 임시 예약(HELD) 1행을 INSERT한다. 선착순(NORMAL)과 승계(SUCCESSION) 두 가지다.
  *
  * <p>JPA save가 아니라 JdbcTemplate을 쓰는 이유는 두 가지다.
  *
@@ -20,7 +21,7 @@ import org.springframework.stereotype.Component;
  * </ul>
  */
 @Component
-class HeldReservationInserter {
+public class HeldReservationInserter {
 
   static final int MAX_ATTEMPTS = 10;
 
@@ -32,42 +33,74 @@ class HeldReservationInserter {
               TIMESTAMPADD(MINUTE, :holdMinutes, NOW(6)))
       """;
 
+  // 기한과 created_at이 같은 문장의 NOW(6)에서 나와야 알림의 "N분"이 정확히 떨어진다 (NotificationTargetReader)
+  private static final String INSERT_SUCCESSION_SQL =
+      """
+      INSERT INTO reservation (reservation_no, user_id, slot_id, type, waitlist_id, status, expires_at)
+      VALUES (:reservationNo, :userId, :slotId, 'SUCCESSION', :waitlistId, 'HELD',
+              TIMESTAMPADD(MINUTE, :holdMinutes, NOW(6)))
+      """;
+
   private final NamedParameterJdbcTemplate jdbcTemplate;
   private final ReservationNoGenerator reservationNoGenerator;
   private final int holdMinutes;
+  private final int successionHoldMinutes;
 
   HeldReservationInserter(
       NamedParameterJdbcTemplate jdbcTemplate,
       ReservationNoGenerator reservationNoGenerator,
-      @Value("${fairplay.hold.minutes}") int holdMinutes) {
+      @Value("${fairplay.hold.minutes}") int holdMinutes,
+      @Value("${fairplay.succession.hold-minutes}") int successionHoldMinutes) {
     this.jdbcTemplate = jdbcTemplate;
     this.reservationNoGenerator = reservationNoGenerator;
     this.holdMinutes = holdMinutes;
+    this.successionHoldMinutes = successionHoldMinutes;
   }
 
   /** 새 예약의 id를 돌려준다. 예약 번호가 겹칠 때만 새 번호로 다시 시도하고, 다른 제약 위반은 그대로 던진다. */
   Long insert(Long userId, Long slotId) {
+    return insertWithRetry(
+        reservationNo ->
+            new MapSqlParameterSource()
+                .addValue("reservationNo", reservationNo)
+                .addValue("userId", userId)
+                .addValue("slotId", slotId)
+                .addValue("holdMinutes", holdMinutes),
+        INSERT_SQL);
+  }
+
+  /**
+   * 대기 waitlistId에게 넘기는 승계 임시 예약(SUCCESSION, HELD)을 만들고 id를 돌려준다. 기한은 {@code
+   * fairplay.succession.hold-minutes}분이고 DB NOW(6)으로 계산한다. 유료·무료 모두 같은 기한이다.
+   *
+   * <p>FK 검사가 그 사용자의 users 행, slot 행, waitlist 행에 공유 잠금을 건다. 호출하는 쪽이 세 행을 먼저 잠가 둬야 한다.
+   */
+  public Long insertSuccession(Long userId, Long slotId, Long waitlistId) {
+    return insertWithRetry(
+        reservationNo ->
+            new MapSqlParameterSource()
+                .addValue("reservationNo", reservationNo)
+                .addValue("userId", userId)
+                .addValue("slotId", slotId)
+                .addValue("waitlistId", waitlistId)
+                .addValue("holdMinutes", successionHoldMinutes),
+        INSERT_SUCCESSION_SQL);
+  }
+
+  private Long insertWithRetry(
+      Function<String, MapSqlParameterSource> paramsForReservationNo, String sql) {
     for (int attempt = 1; ; attempt++) {
       try {
-        return insertOnce(reservationNoGenerator.next(), userId, slotId);
+        KeyHolder keyHolder = new GeneratedKeyHolder();
+        jdbcTemplate.update(
+            sql, paramsForReservationNo.apply(reservationNoGenerator.next()), keyHolder);
+        return keyHolder.getKeyAs(Number.class).longValue();
       } catch (DuplicateKeyException e) {
         if (!isReservationNoDuplicate(e) || attempt == MAX_ATTEMPTS) {
           throw e;
         }
       }
     }
-  }
-
-  private Long insertOnce(String reservationNo, Long userId, Long slotId) {
-    MapSqlParameterSource params =
-        new MapSqlParameterSource()
-            .addValue("reservationNo", reservationNo)
-            .addValue("userId", userId)
-            .addValue("slotId", slotId)
-            .addValue("holdMinutes", holdMinutes);
-    KeyHolder keyHolder = new GeneratedKeyHolder();
-    jdbcTemplate.update(INSERT_SQL, params, keyHolder);
-    return keyHolder.getKeyAs(Number.class).longValue();
   }
 
   // MySQL 메시지: Duplicate entry '…' for key 'reservation.uk_reservation_no'

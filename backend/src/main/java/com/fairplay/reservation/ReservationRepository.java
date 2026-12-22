@@ -54,6 +54,22 @@ public interface ReservationRepository extends JpaRepository<Reservation, Long> 
       nativeQuery = true)
   int countActiveOnSameDate(@Param("userId") Long userId, @Param("slotId") Long slotId);
 
+  /**
+   * {@link #countActiveOnSameDate}와 같은 수를 잠금 읽기(예약 행 FOR SHARE)로 센다. 승계 배정이 사용자·슬롯 행을 잠근 뒤에 부른다.
+   *
+   * <p>승계 배정은 잠그기 전에 일반 SELECT로 대기열을 읽어 스냅샷이 그때 고정된다. 일반 SELECT로 세면 잠금을 기다리는 동안 커밋된 그
+   * 사용자의 임시 예약을 놓친다. slot_date는 바뀌지 않아 slot은 잠그지 않는다.
+   */
+  @Query(
+      value =
+          "SELECT COUNT(*) FROM reservation r "
+              + "JOIN slot s ON s.id = r.slot_id "
+              + "WHERE r.user_id = :userId AND r.status IN ('HELD', 'CONFIRMED') "
+              + "AND s.slot_date = (SELECT slot_date FROM slot WHERE id = :slotId) "
+              + "FOR SHARE OF r",
+      nativeQuery = true)
+  int countActiveOnSameDateForShare(@Param("userId") Long userId, @Param("slotId") Long slotId);
+
   /** 마감 안내에 쓰는 현재 대기 인원. */
   @Query(
       value = "SELECT COUNT(*) FROM waitlist WHERE slot_id = :slotId AND status = 'WAITING'",

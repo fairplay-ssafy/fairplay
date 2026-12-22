@@ -70,6 +70,8 @@ fairplay:
       source-updated-at: ${FAIRPLAY_FACILITY_SEED_SOURCE_UPDATED_AT:}
   hold:
     minutes: 10
+  succession:
+    hold-minutes: 10 # 승계 임시 예약의 결제·무료 수락 기한(분). 선착순 기한(hold.minutes)과 따로 둔다 (요구사항 1-1)
   cancel:
     deadline-minutes: 60 # 이용 시작 몇 분 전까지 취소할 수 있는지. 정확히 이 시각부터 취소 불가. 예약 상세와 예약 취소(#58)가 함께 쓴다
   kafka:

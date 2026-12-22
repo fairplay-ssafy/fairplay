@@ -14,7 +14,7 @@ class NotificationMessageTest {
 
   // 2026-12-04는 금요일이다
   private static final NotificationTarget TARGET =
-      new NotificationTarget(1L, "응봉공원 테니스장", LocalDateTime.of(2026, 12, 4, 20, 0), 10);
+      new NotificationTarget(1L, "응봉공원 테니스장", LocalDateTime.of(2026, 12, 4, 20, 0), 10, 6000);
 
   @Test
   @DisplayName("OFFERED면 시설·일시·결제 시간을 안내한다")
@@ -22,6 +22,17 @@ class NotificationMessageTest {
     assertThat(NotificationMessage.offered(TARGET))
         .isEqualTo(
             new NotificationMessage("자리가 잡혀 있어요", "응봉공원 테니스장 · 12/4 (금) 20:00 · 10분 안에 결제하세요"));
+  }
+
+  @Test
+  @DisplayName("무료 슬롯의 OFFERED면 결제 대신 예약 확정 시간을 안내한다")
+  void offeredFree() {
+    NotificationTarget free =
+        new NotificationTarget(1L, "응봉공원 테니스장", LocalDateTime.of(2026, 12, 4, 20, 0), 10, 0);
+
+    assertThat(NotificationMessage.offered(free))
+        .isEqualTo(
+            new NotificationMessage("자리가 잡혀 있어요", "응봉공원 테니스장 · 12/4 (금) 20:00 · 10분 안에 예약을 확정하세요"));
   }
 
   @Test
@@ -58,7 +69,7 @@ class NotificationMessageTest {
   })
   @DisplayName("월·일은 앞에 0을 붙이지 않고 요일은 한글 한 글자, 시각은 24시간제로 쓴다")
   void formatsStartAt(LocalDateTime startAt, String expected) {
-    NotificationTarget target = new NotificationTarget(1L, "시설", startAt, 10);
+    NotificationTarget target = new NotificationTarget(1L, "시설", startAt, 10, 6000);
 
     assertThat(NotificationMessage.handedOver(target).body()).isEqualTo("시설 · " + expected);
   }

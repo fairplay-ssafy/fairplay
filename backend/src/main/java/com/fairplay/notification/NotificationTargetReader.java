@@ -19,7 +19,7 @@ class NotificationTargetReader {
   // 나와야 정확히 떨어진다 (TIMESTAMPDIFF는 분 미만을 버린다).
   private static final String SELECT_SQL =
       """
-      SELECT r.user_id, f.name AS facility_name, s.start_at,
+      SELECT r.user_id, f.name AS facility_name, s.start_at, s.price,
              TIMESTAMPDIFF(MINUTE, r.created_at, r.expires_at) AS hold_minutes
       FROM reservation r
       JOIN slot s ON s.id = r.slot_id
@@ -40,7 +40,8 @@ class NotificationTargetReader {
                     rs.getString("facility_name"),
                     // Timestamp로 읽으면 JVM 시간대에 따라 값이 바뀔 수 있다
                     rs.getObject("start_at", LocalDateTime.class),
-                    rs.getLong("hold_minutes")),
+                    rs.getLong("hold_minutes"),
+                    rs.getInt("price")),
             reservationId);
     if (targets.isEmpty()) {
       throw new IllegalArgumentException("reservation not found: " + reservationId);
