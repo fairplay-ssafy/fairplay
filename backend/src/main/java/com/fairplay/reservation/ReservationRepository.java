@@ -55,6 +55,9 @@ public interface ReservationRepository extends JpaRepository<Reservation, Long> 
    *
    * <p>일반 SELECT는 트랜잭션 앞쪽에서 고정된 스냅샷을 읽어, 슬롯 잠금을 기다리는 동안 커밋된 대기 등록을 놓친다. 잠금 읽기는 최신
    * 커밋 값을 본다.
+   *
+   * <p>대신 {@code idx_waitlist_queue}에 다음 키까지 간격 잠금이 걸려, 이 취소가 커밋될 때까지 뒤쪽 슬롯의 대기 등록 INSERT가
+   * 잠깐 기다릴 수 있다. 취소의 마지막 쿼리라 교착은 없다(adr/58-reservation-cancel-lock-and-handover.md).
    */
   default boolean existsWaitingForShare(Long slotId) {
     return waitingFlagForShare(slotId) == 1;

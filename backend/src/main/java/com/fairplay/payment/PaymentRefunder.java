@@ -21,8 +21,10 @@ public class PaymentRefunder {
   /** payment.refund_reason과 status_history.reason에 남기는 값. */
   public static final String REASON_RESERVATION_CANCELLED = "RESERVATION_CANCELLED";
 
+  // approved_flag로 uk_payment_one_approved의 한 행만 잠근다. status로 찾으면 uk_payment_one_pending의 간격까지 잠가
+  // 다른 예약의 결제 생성이 이 트랜잭션이 끝날 때까지 기다린다(#58 실측).
   private static final String SELECT_APPROVED_SQL =
-      "SELECT id, amount FROM payment WHERE reservation_id = ? AND status = 'APPROVED' FOR UPDATE";
+      "SELECT id, amount FROM payment WHERE reservation_id = ? AND approved_flag = 1 FOR UPDATE";
 
   private static final String REFUND_SQL =
       """
