@@ -62,6 +62,12 @@ public class FacilityService {
     this.defaultLng = defaultLng;
   }
 
+  /** ACTIVE 시설이면 true. 없거나 HIDDEN이면 false다. 다른 도메인이 시설을 확인할 때 쓴다. */
+  @Transactional(readOnly = true)
+  public boolean existsActiveFacility(Long facilityId) {
+    return facilitySlotReader.existsActiveFacility(facilityId);
+  }
+
   /**
    * 시설 검색. 고른 날짜의 빈자리·대기 요약과 거리를 붙여 가까운 순(같으면 시설 id 순)으로 준다.
    *
@@ -76,14 +82,19 @@ public class FacilityService {
    *   <li>available: true면 위 조건의 예약 가능한 슬롯이 있는 시설만
    *   <li>lat·lng: 둘 다 없으면 기본 좌표. distanceKm와 radiusKm의 기준이다
    *   <li>radiusKm: 반올림하기 전 거리가 이 값 이하인 시설만
+   *   <li>favorite: true면 본인의 ACTIVE 즐겨찾기 시설만
    * </ul>
    *
    * @param userId null이면 비로그인이고 favorite은 모두 false다
+   * @throws BusinessException UNAUTHORIZED — 비로그인인데 favorite이 true
    * @throws BusinessException INVALID_INPUT(fields) — lat·lng 중 하나만 있거나 범위 밖, radiusKm가 0보다 큰 유한한
    *     수가 아님, sort가 distance가 아님, 시간 형식이 HH:mm이 아님(24:00은 timeTo만), timeFrom >= timeTo
    */
   @Transactional(readOnly = true)
   public FacilityListResponse search(Long userId, SearchFacilitiesRequest request) {
+    if (request.favorite() && userId == null) {
+      throw new BusinessException(ErrorCode.UNAUTHORIZED);
+    }
     String timeFrom = blankToNull(request.timeFrom());
     String timeTo = blankToNull(request.timeTo());
     validateSearch(request, timeFrom, timeTo);
@@ -102,6 +113,7 @@ public class FacilityService {
                 hasLocation ? request.lat() : defaultLat,
                 hasLocation ? request.lng() : defaultLng,
                 request.radiusKm(),
+                request.favorite(),
                 userId));
     Map<Long, List<String>> sports =
         facilitySearchReader.findSports(
