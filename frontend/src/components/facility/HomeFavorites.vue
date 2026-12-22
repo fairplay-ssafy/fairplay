@@ -61,6 +61,7 @@ onMounted(async () => {
       <li v-for="item in preview" :key="item.facilityId">
         <FacilityCard
           :item="item"
+          hide-distance
           :to="{ name: 'facility-detail', params: { facilityId: item.facilityId } }"
         />
       </li>
@@ -75,7 +76,7 @@ onMounted(async () => {
         <AppButton
           variant="secondary"
           size="medium"
-          :to="{ name: 'search', query: { radiusKm: '2' } }"
+          :to="{ name: 'search', query: { sort: 'distance', radiusKm: '2' } }"
         >
           주변 시설 둘러보기
         </AppButton>

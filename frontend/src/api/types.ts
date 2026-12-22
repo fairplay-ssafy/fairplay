@@ -267,7 +267,7 @@ export interface MyWaitlistListResponse {
   items: MyWaitlistItem[]
 }
 
-/** GET /api/facilities 요청 파라미터 (docs/api-spec.md 4번). sort와 favorite은 아직 보내지 않는다 */
+/** GET /api/facilities 요청 파라미터 (docs/api-spec.md 4번). sort는 아직 보내지 않는다 */
 export interface FacilitySearchParams {
   /** 시설 이름·자치구·종목 검색어 */
   q?: string
@@ -282,6 +282,8 @@ export interface FacilitySearchParams {
   timeTo?: string
   /** 거리 필터(km) */
   radiusKm?: number
+  /** true면 내 즐겨찾기만 (로그인 필요) */
+  favorite?: boolean
   /** 내 위치. 둘 다 있어야 하고, 없으면 서버 기본 좌표로 거리를 계산한다 */
   lat?: number
   lng?: number
