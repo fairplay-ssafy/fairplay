@@ -57,6 +57,11 @@ export function formatPrice(amount: number): string {
   return `${amount.toLocaleString('ko-KR')}원`
 }
 
+/** 거리: `1.2km` */
+export function formatDistance(distanceKm: number): string {
+  return `${distanceKm.toFixed(1)}km`
+}
+
 const SEOUL_YEAR_MONTH = new Intl.DateTimeFormat('en-US', {
   timeZone: 'Asia/Seoul',
   year: 'numeric',

@@ -113,7 +113,7 @@ const sampleError = new ApiError(
 )
 
 // 빈자리 있음 / 마감·대기 / 둘 다 0 / 긴 이름·여러 종목
-const facilityBase = { lat: 37.5, lng: 127.03, favorite: false }
+const facilityBase = { lat: 37.5, lng: 127.03, distanceKm: 1.2, favorite: false }
 const facilitySamples: FacilitySummary[] = [
   {
     ...facilityBase,

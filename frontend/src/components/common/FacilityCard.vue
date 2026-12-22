@@ -4,13 +4,18 @@ import { RouterLink, type RouteLocationRaw } from 'vue-router'
 
 import type { FacilitySummary } from '@/api/types'
 import { facilityAvailability, type FacilityAvailabilityTone } from '@/constants/statusLabels'
+import { formatDistance } from '@/utils/format'
 import AppIcon from './AppIcon.vue'
 
 /**
  * 시설 검색 결과 카드 (Figma FacilityCard). 카드 전체가 링크다.
- * Meta는 API에 있는 구·종목만 쓴다 (Design의 동·거리는 없음, 거리는 #34)
+ * Meta는 구·종목·거리다 (Design의 동은 API에 없어 구를 쓴다). otherDate: 오늘이 아닌 날짜의 요약
  */
-const { item, to } = defineProps<{ item: FacilitySummary; to: RouteLocationRaw }>()
+const { item, to, otherDate } = defineProps<{
+  item: FacilitySummary
+  to: RouteLocationRaw
+  otherDate?: boolean
+}>()
 
 const toneClass: Record<FacilityAvailabilityTone, string> = {
   available: 'text-(--fp-status-confirmed-fg)',
@@ -18,8 +23,12 @@ const toneClass: Record<FacilityAvailabilityTone, string> = {
   none: 'text-(--fp-text-secondary)',
 }
 
-const availability = computed(() => facilityAvailability(item))
-const meta = computed(() => [item.areaName, item.sports.join(', ')].filter(Boolean).join(' · '))
+const availability = computed(() => facilityAvailability(item, otherDate))
+const meta = computed(() =>
+  [item.areaName, item.sports.join(', '), formatDistance(item.distanceKm)]
+    .filter(Boolean)
+    .join(' · '),
+)
 </script>
 
 <template>

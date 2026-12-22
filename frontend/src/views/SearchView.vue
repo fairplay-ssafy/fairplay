@@ -1,26 +1,29 @@
 <script setup lang="ts">
 import { computed, shallowRef, watch } from 'vue'
-import { useRoute, type LocationQueryValue } from 'vue-router'
+import { useRoute } from 'vue-router'
 
 import { searchFacilities } from '@/api/facility'
 import type { FacilityListResponse } from '@/api/types'
+import AppButton from '@/components/common/AppButton.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import FacilityCard from '@/components/common/FacilityCard.vue'
 import SearchBar from '@/components/search/SearchBar.vue'
+import SearchFilterChips from '@/components/search/SearchFilterChips.vue'
+import { useGeolocation } from '@/composables/useGeolocation'
+import { firstQueryValue, toFilterParams, useSearchFilters } from '@/composables/useSearchFilters'
 import { SPORT_CHIPS } from '@/constants/sports'
 
 const route = useRoute()
 
-/** 쿼리 값 하나를 꺼낸다. 같은 이름이 여러 번 오면 첫 값, 앞뒤 공백은 지운다 */
-function firstQueryValue(value: LocationQueryValue | LocationQueryValue[] | undefined): string {
-  const first = Array.isArray(value) ? value[0] : value
-  return first?.trim() ?? ''
-}
-
 const q = computed(() => firstQueryValue(route.query.q))
 const sport = computed(() => firstQueryValue(route.query.sport))
 const hasCondition = computed(() => Boolean(q.value || sport.value))
-const conditionKey = computed(() => JSON.stringify([q.value, sport.value]))
+const { filters, today, dates, syncToday, updateFilters } = useSearchFilters()
+const { coordinates, requestLocation } = useGeolocation()
+/** 위치는 넣지 않는다. 좌표가 늦게 와도 보던 목록을 지우지 않고 다시 조회한다 */
+const conditionKey = computed(() =>
+  JSON.stringify([q.value, sport.value, toFilterParams(filters.value)]),
+)
 
 /** 검색창과 빈 결과에 보여 줄 검색 조건. 검색어가 없으면 종목 칩 이름(없으면 원본 값) */
 const searchLabel = computed(
@@ -40,10 +43,16 @@ async function load(): Promise<void> {
   const key = conditionKey.value
   error.value = null
   try {
-    const response = await searchFacilities({ q: q.value, sport: sport.value })
+    const response = await searchFacilities({
+      q: q.value,
+      sport: sport.value,
+      ...toFilterParams(filters.value),
+      ...coordinates.value,
+    })
     // 늦게 온 이전 조건의 응답은 버린다
     if (request !== latestRequest) return
     result.value = { key, response }
+    syncToday()
   } catch (reason) {
     if (request !== latestRequest) return
     error.value = {
@@ -63,6 +72,18 @@ watch(
   { immediate: true },
 )
 
+// 위치를 기다리지 않고 먼저 조회한다. 검색 조건이 있을 때만 위치 권한을 묻는다
+watch(
+  hasCondition,
+  (value) => {
+    if (value) requestLocation()
+  },
+  { immediate: true },
+)
+watch(coordinates, () => {
+  if (hasCondition.value) void load()
+})
+
 const current = computed(() =>
   result.value?.key === conditionKey.value ? result.value.response : null,
 )
@@ -77,6 +98,14 @@ const isLoading = computed(() => hasCondition.value && !current.value && !curren
     :initial-value="searchLabel"
     :autofocus="!hasCondition"
     @resubmit="hasCondition && load()"
+  />
+
+  <SearchFilterChips
+    v-if="hasCondition"
+    :filters="filters"
+    :today="today"
+    :dates="dates"
+    @change="updateFilters"
   />
 
   <main class="flex flex-1 flex-col bg-(--fp-bg-default)" :aria-busy="isLoading">
@@ -97,16 +126,33 @@ const isLoading = computed(() => hasCondition.value && !current.value && !curren
         icon="search"
         :title="`'${searchLabel}' 결과가 없어요`"
         description="조건을 줄이거나 지역을 넓혀 보세요"
-      />
+      >
+        <AppButton
+          v-if="filters.available"
+          variant="secondary"
+          size="medium"
+          @click="updateFilters({ available: false })"
+        >
+          빈자리만 필터 끄기
+        </AppButton>
+      </EmptyState>
     </div>
 
     <section v-else-if="current" class="px-(--fp-space-20) pt-(--fp-space-24) pb-(--fp-space-24)">
-      <h2 class="type-body-m-strong text-(--fp-text-primary)">검색 결과 {{ current.count }}곳</h2>
+      <div class="flex items-center justify-between gap-(--fp-space-12)">
+        <h2 class="type-body-m-strong text-(--fp-text-primary)">검색 결과 {{ current.count }}곳</h2>
+        <p class="type-caption-strong shrink-0 text-(--fp-text-secondary)">거리순</p>
+      </div>
       <ul class="mt-(--fp-space-12) flex flex-col gap-(--fp-space-12)">
         <li v-for="item in current.items" :key="item.facilityId">
           <FacilityCard
             :item="item"
-            :to="{ name: 'facility-detail', params: { facilityId: item.facilityId } }"
+            :other-date="filters.date !== null"
+            :to="{
+              name: 'facility-detail',
+              params: { facilityId: item.facilityId },
+              query: filters.date ? { date: filters.date } : {},
+            }"
           />
         </li>
       </ul>

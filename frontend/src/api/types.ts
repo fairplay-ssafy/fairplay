@@ -240,15 +240,27 @@ export interface MyWaitlistListResponse {
   items: MyWaitlistItem[]
 }
 
-/** GET /api/facilities 요청 파라미터 (docs/api-spec.md 4번). 지금은 검색어와 종목만 보낸다 */
+/** GET /api/facilities 요청 파라미터 (docs/api-spec.md 4번). sort와 favorite은 아직 보내지 않는다 */
 export interface FacilitySearchParams {
   /** 시설 이름·자치구·종목 검색어 */
   q?: string
   /** 종목 (`space.sport` 원본, 예: 테니스장) */
   sport?: string
+  /** yyyy-MM-dd. 없으면 서버 기본(오늘) */
+  date?: string
+  /** true면 그 날짜에 예약 가능한 슬롯이 있는 시설만 */
+  available?: boolean
+  /** "HH:mm". 이 시간대 슬롯만 요약에 센다 */
+  timeFrom?: string
+  timeTo?: string
+  /** 거리 필터(km) */
+  radiusKm?: number
+  /** 내 위치. 둘 다 있어야 하고, 없으면 서버 기본 좌표로 거리를 계산한다 */
+  lat?: number
+  lng?: number
 }
 
-/** 시설 검색 항목 (docs/api-spec.md 4번). distanceKm는 거리 계산(#34)에서 추가한다 */
+/** 시설 검색 항목 (docs/api-spec.md 4번). */
 export interface FacilitySummary {
   facilityId: number
   name: string
@@ -256,6 +268,8 @@ export interface FacilitySummary {
   sports: string[]
   lat: number
   lng: number
+  /** 보낸 좌표(없으면 서버 기본 좌표)에서의 거리(km) */
+  distanceKm: number
   /** 고른 날짜(기본 오늘)에 예약 가능한 슬롯 수 */
   availableSlotCount: number
   /** 고른 날짜 슬롯들의 활성 대기 합 */
