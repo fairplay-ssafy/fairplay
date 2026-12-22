@@ -16,6 +16,9 @@ import com.fairplay.facility.dto.CancelPolicyResponse;
 import com.fairplay.facility.dto.FacilityDetailResponse;
 import com.fairplay.facility.dto.FacilityListResponse;
 import com.fairplay.facility.dto.FacilitySummaryResponse;
+import com.fairplay.facility.dto.SlotListResponse;
+import com.fairplay.facility.dto.SlotResponse;
+import com.fairplay.facility.dto.SlotState;
 import com.fairplay.facility.dto.SpaceResponse;
 import com.fairplay.global.config.ClockConfig;
 import com.fairplay.global.config.SecurityConfig;
@@ -26,6 +29,7 @@ import com.fairplay.user.LoginUser;
 import com.fairplay.user.SessionLogin;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
@@ -228,6 +232,126 @@ class FacilityControllerTest {
         .andExpect(jsonPath("$.data.fields[0].field").value("facilityId"));
 
     verifyNoInteractions(facilityService);
+  }
+
+  @Test
+  @DisplayName("슬롯 목록을 부르면 200과 facilityId·spaceId·date·items를 주고, 슬롯 필드 10개를 명세 순서대로 준다")
+  void returnsSlots() throws Exception {
+    given(facilityService.getSlots(USER_ID, 12L, 31L, LocalDate.parse("2026-12-05")))
+        .willReturn(
+            new SlotListResponse(
+                12L,
+                31L,
+                LocalDate.parse("2026-12-05"),
+                List.of(
+                    new SlotResponse(
+                        508L,
+                        OffsetDateTime.parse("2026-12-05T20:00:00+09:00"),
+                        OffsetDateTime.parse("2026-12-05T22:00:00+09:00"),
+                        6000,
+                        SlotState.MY_WAITLIST,
+                        4,
+                        null,
+                        77L,
+                        4,
+                        3))));
+
+    String body =
+        mockMvc
+            .perform(
+                get("/api/facilities/12/slots")
+                    .param("spaceId", "31")
+                    .param("date", "2026-12-05")
+                    .with(login()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.code").value("OK"))
+            .andExpect(jsonPath("$.data.length()").value(4))
+            .andExpect(jsonPath("$.data.facilityId").value(12))
+            .andExpect(jsonPath("$.data.spaceId").value(31))
+            .andExpect(jsonPath("$.data.date").value("2026-12-05"))
+            .andExpect(jsonPath("$.data.items.length()").value(1))
+            .andExpect(jsonPath("$.data.items[0].slotId").value(508))
+            .andExpect(jsonPath("$.data.items[0].startAt").value("2026-12-05T20:00:00+09:00"))
+            .andExpect(jsonPath("$.data.items[0].endAt").value("2026-12-05T22:00:00+09:00"))
+            .andExpect(jsonPath("$.data.items[0].price").value(6000))
+            .andExpect(jsonPath("$.data.items[0].state").value("MY_WAITLIST"))
+            .andExpect(jsonPath("$.data.items[0].waitingCount").value(4))
+            .andExpect(jsonPath("$.data.items[0].myReservationId").isEmpty())
+            .andExpect(jsonPath("$.data.items[0].myWaitlistId").value(77))
+            .andExpect(jsonPath("$.data.items[0].myRank").value(4))
+            .andExpect(jsonPath("$.data.items[0].myAhead").value(3))
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+
+    List<String> keys = new ArrayList<>();
+    new ObjectMapper()
+        .readTree(body)
+        .get("data")
+        .get("items")
+        .get(0)
+        .fieldNames()
+        .forEachRemaining(keys::add);
+    assertThat(keys)
+        .containsExactly(
+            "slotId",
+            "startAt",
+            "endAt",
+            "price",
+            "state",
+            "waitingCount",
+            "myReservationId",
+            "myWaitlistId",
+            "myRank",
+            "myAhead");
+  }
+
+  @Test
+  @DisplayName("로그인하지 않고 파라미터 없이 슬롯 목록을 부르면 401이 아니라 200이고 userId·spaceId·date를 null로 넘긴다")
+  void allowsAnonymousSlots() throws Exception {
+    given(facilityService.getSlots(isNull(), anyLong(), isNull(), isNull()))
+        .willReturn(new SlotListResponse(12L, null, LocalDate.parse("2026-12-05"), List.of()));
+
+    mockMvc
+        .perform(get("/api/facilities/12/slots"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.spaceId").isEmpty())
+        .andExpect(jsonPath("$.data.items.length()").value(0));
+
+    verify(facilityService).getSlots(null, 12L, null, null);
+  }
+
+  @Test
+  @DisplayName(
+      "슬롯 목록의 date가 yyyy-MM-dd가 아니거나 spaceId가 숫자가 아니면 400 INVALID_INPUT과 파라미터 이름을 주고 조회하지 않는다")
+  void rejectsInvalidSlotParameters() throws Exception {
+    mockMvc
+        .perform(get("/api/facilities/12/slots").param("date", "2026/12/05"))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+        .andExpect(jsonPath("$.data.fields[0].field").value("date"));
+    mockMvc
+        .perform(get("/api/facilities/12/slots").param("spaceId", "abc"))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.data.fields[0].field").value("spaceId"));
+    mockMvc
+        .perform(get("/api/facilities/abc/slots"))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.data.fields[0].field").value("facilityId"));
+
+    verifyNoInteractions(facilityService);
+  }
+
+  @Test
+  @DisplayName("서비스가 NOT_FOUND를 던지면 슬롯 목록은 404 NOT_FOUND다")
+  void returnsSlotsNotFound() throws Exception {
+    given(facilityService.getSlots(any(), anyLong(), any(), any()))
+        .willThrow(new BusinessException(ErrorCode.NOT_FOUND));
+
+    mockMvc
+        .perform(get("/api/facilities/999/slots").param("spaceId", "1"))
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath("$.code").value("NOT_FOUND"));
   }
 
   private static FacilityDetailResponse detail() throws Exception {
