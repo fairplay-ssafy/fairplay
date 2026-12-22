@@ -3,6 +3,7 @@ import { defineStore } from 'pinia'
 
 import { getMe } from '@/api/me'
 import { ApiError, type MeResponse } from '@/api/types'
+import { toDisplayName } from '@/utils/format'
 
 /** idle: 아직 묻지 않음, unknown: 물었지만 확인하지 못함 (5xx·네트워크 오류 등) */
 export type AuthStatus = 'idle' | 'signedIn' | 'signedOut' | 'unknown'
@@ -10,18 +11,13 @@ export type AuthStatus = 'idle' | 'signedIn' | 'signedOut' | 'unknown'
 /** 로그인·가입·시연 로그인·GET /api/me 응답에 모두 있는 값 */
 export type AuthUser = Pick<MeResponse, 'userId' | 'name'>
 
-const KOREAN_NAME_OF_THREE = /^[가-힣]{3}$/
-
 export const useAuthStore = defineStore('auth', () => {
   const status = ref<AuthStatus>('idle')
   const user = ref<AuthUser | null>(null)
   let pending: Promise<void> | null = null
 
-  /** 화면에 부르는 이름. 한글 세 글자면 성을 뺀다 (김민수 → 민수). "님"은 쓰는 쪽에서 붙인다 */
-  const displayName = computed(() => {
-    const name = user.value?.name ?? ''
-    return KOREAN_NAME_OF_THREE.test(name) ? name.slice(1) : name
-  })
+  /** 화면에 부르는 이름 (규칙은 utils/format.ts toDisplayName). "님"은 쓰는 쪽에서 붙인다 */
+  const displayName = computed(() => toDisplayName(user.value?.name ?? ''))
 
   function isSettled(): boolean {
     return status.value === 'signedIn' || status.value === 'signedOut'
