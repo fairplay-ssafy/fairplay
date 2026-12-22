@@ -311,9 +311,9 @@ async function submit(): Promise<void> {
 .peer:checked + .checkbox-box::after {
   content: '';
   position: absolute;
-  inset: 4px;
-  /* 시안은 2px이지만 모서리 토큰이 없어 가장 가까운 토큰을 쓴다 */
-  border-radius: var(--fp-radius-sm);
+  inset: var(--fp-space-4);
+  /* 시안은 2px인데 맞는 토큰이 없다. 6px 토큰은 10px 표시를 동그라미로 만들어, 2px에 더 가까운 직각으로 둔다 */
+  border-radius: 0;
   background: var(--fp-bg-default);
 }
 
