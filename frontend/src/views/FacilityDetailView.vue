@@ -8,6 +8,7 @@ import { ApiError, type FacilityDetailResponse } from '@/api/types'
 import EmptyState from '@/components/common/EmptyState.vue'
 import NavHeader from '@/components/common/NavHeader.vue'
 import SlotCard from '@/components/common/SlotCard.vue'
+import FacilityInfoPanel from '@/components/facility/FacilityInfoPanel.vue'
 import { POLLING_INTERVAL_MS, usePolling } from '@/composables/usePolling'
 import { useAuthStore } from '@/stores/useAuthStore'
 import { addDays, formatDateChip, formatPrice, toSeoulDate } from '@/utils/format'
@@ -435,7 +436,7 @@ const todaySummary = computed(() => {
         <!-- 이용 규정 AI 진입 카드는 #86 -->
       </template>
 
-      <!-- 시설 정보 내용은 #39 -->
+      <FacilityInfoPanel v-else-if="tab === 'info'" :facility="facility" />
     </div>
   </main>
 

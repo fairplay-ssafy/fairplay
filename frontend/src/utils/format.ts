@@ -109,3 +109,8 @@ export function formatDateChip(date: string): string {
   const { month, day, weekday } = toSeoulParts(`${date}T00:00:00+09:00`)
   return `${month}/${day} (${weekday})`
 }
+
+/** 점 날짜: formatDotDate('2026-12-07') → `2026.12.07` (날짜만 있는 yyyy-MM-dd를 그대로 바꾼다) */
+export function formatDotDate(date: string): string {
+  return date.replaceAll('-', '.')
+}
