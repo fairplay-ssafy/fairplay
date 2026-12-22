@@ -1,6 +1,9 @@
 package com.fairplay.facility;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -9,14 +12,21 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.fairplay.facility.dto.CancelPolicyResponse;
+import com.fairplay.facility.dto.FacilityDetailResponse;
 import com.fairplay.facility.dto.FacilityListResponse;
 import com.fairplay.facility.dto.FacilitySummaryResponse;
+import com.fairplay.facility.dto.SpaceResponse;
 import com.fairplay.global.config.ClockConfig;
 import com.fairplay.global.config.SecurityConfig;
 import com.fairplay.global.config.ServerTimeHeaderFilter;
+import com.fairplay.global.error.BusinessException;
+import com.fairplay.global.error.ErrorCode;
 import com.fairplay.user.LoginUser;
 import com.fairplay.user.SessionLogin;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -117,6 +127,131 @@ class FacilityControllerTest {
         .andExpect(jsonPath("$.data.fields[0].field").value("date"));
 
     verifyNoInteractions(facilityService);
+  }
+
+  @Test
+  @DisplayName("시설 상세를 부르면 200과 명세의 필드 20개를 명세 순서대로 주고, 비어 있는 값은 키를 두고 null이다")
+  void returnsDetail() throws Exception {
+    given(facilityService.getFacility(USER_ID, 12L)).willReturn(detail());
+
+    String body =
+        mockMvc
+            .perform(get("/api/facilities/12").with(login()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.code").value("OK"))
+            .andExpect(jsonPath("$.data.length()").value(20))
+            .andExpect(jsonPath("$.data.facilityId").value(12))
+            .andExpect(jsonPath("$.data.name").value("응봉공원 테니스장"))
+            .andExpect(jsonPath("$.data.areaName").value("성동구"))
+            .andExpect(jsonPath("$.data.displayAddress").value("성동구 응봉공원 테니스장"))
+            .andExpect(jsonPath("$.data.lat").value(37.5521))
+            .andExpect(jsonPath("$.data.lng").value(127.0321))
+            .andExpect(jsonPath("$.data.distanceKm").isEmpty())
+            .andExpect(jsonPath("$.data.phone").value("02-000-0000"))
+            .andExpect(jsonPath("$.data.imageUrl").isEmpty())
+            .andExpect(jsonPath("$.data.payType").value("PAID"))
+            .andExpect(jsonPath("$.data.targetInfo").value("제한없음"))
+            .andExpect(jsonPath("$.data.todayOpenTime").value("06:00"))
+            .andExpect(jsonPath("$.data.todayCloseTime").value("24:00"))
+            .andExpect(jsonPath("$.data.minPrice").value(6000))
+            .andExpect(jsonPath("$.data.favorite").value(true))
+            .andExpect(jsonPath("$.data.spaces.length()").value(1))
+            .andExpect(jsonPath("$.data.spaces[0].length()").value(4))
+            .andExpect(jsonPath("$.data.spaces[0].spaceId").value(31))
+            .andExpect(jsonPath("$.data.spaces[0].spaceNo").value(1))
+            .andExpect(jsonPath("$.data.spaces[0].name").value("테니스장1"))
+            .andExpect(jsonPath("$.data.spaces[0].sport").value("테니스장"))
+            .andExpect(jsonPath("$.data.info.feeNote").value("감면 대상은 서울시 공공서비스예약 기준"))
+            .andExpect(jsonPath("$.data.cancelPolicy.hoursBefore").value(1))
+            .andExpect(jsonPath("$.data.cancelPolicy.refund").value("FULL"))
+            .andExpect(jsonPath("$.data.sourceUrl").value("https://yeyak.seoul.go.kr/test"))
+            .andExpect(jsonPath("$.data.sourceUpdatedAt").value("2026-12-07"))
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+
+    List<String> keys = new ArrayList<>();
+    new ObjectMapper().readTree(body).get("data").fieldNames().forEachRemaining(keys::add);
+    assertThat(keys)
+        .containsExactly(
+            "facilityId",
+            "name",
+            "areaName",
+            "displayAddress",
+            "lat",
+            "lng",
+            "distanceKm",
+            "phone",
+            "imageUrl",
+            "payType",
+            "targetInfo",
+            "todayOpenTime",
+            "todayCloseTime",
+            "minPrice",
+            "favorite",
+            "spaces",
+            "info",
+            "cancelPolicy",
+            "sourceUrl",
+            "sourceUpdatedAt");
+  }
+
+  @Test
+  @DisplayName("로그인하지 않고 시설 상세를 부르면 401이 아니라 200이고 userId를 null로 넘긴다")
+  void allowsAnonymousDetail() throws Exception {
+    given(facilityService.getFacility(isNull(), anyLong())).willReturn(detail());
+
+    mockMvc.perform(get("/api/facilities/12")).andExpect(status().isOk());
+
+    verify(facilityService).getFacility(null, 12L);
+  }
+
+  @Test
+  @DisplayName("없는 시설이면 404 NOT_FOUND를 준다")
+  void returnsNotFound() throws Exception {
+    given(facilityService.getFacility(any(), anyLong()))
+        .willThrow(new BusinessException(ErrorCode.NOT_FOUND));
+
+    mockMvc
+        .perform(get("/api/facilities/999"))
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath("$.code").value("NOT_FOUND"));
+  }
+
+  @Test
+  @DisplayName("시설 id가 숫자가 아니면 400 INVALID_INPUT과 파라미터 이름을 주고 조회하지 않는다")
+  void rejectsNonNumericFacilityId() throws Exception {
+    mockMvc
+        .perform(get("/api/facilities/abc"))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+        .andExpect(jsonPath("$.data.fields[0].field").value("facilityId"));
+
+    verifyNoInteractions(facilityService);
+  }
+
+  private static FacilityDetailResponse detail() throws Exception {
+    return new FacilityDetailResponse(
+        12L,
+        "응봉공원 테니스장",
+        "성동구",
+        "성동구 응봉공원 테니스장",
+        37.5521,
+        127.0321,
+        null,
+        "02-000-0000",
+        null,
+        "PAID",
+        "제한없음",
+        "06:00",
+        "24:00",
+        6000,
+        true,
+        List.of(new SpaceResponse(31L, 1, "테니스장1", "테니스장")),
+        new ObjectMapper().readTree("{\"feeNote\":\"감면 대상은 서울시 공공서비스예약 기준\"}"),
+        new CancelPolicyResponse(1, "FULL"),
+        "https://yeyak.seoul.go.kr/test",
+        LocalDate.parse("2026-12-07"));
   }
 
   private static RequestPostProcessor login() {
