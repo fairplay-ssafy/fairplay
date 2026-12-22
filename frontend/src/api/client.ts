@@ -4,7 +4,7 @@ import { ApiError, type ApiResponse, type ErrorCode } from './types'
 
 declare module 'axios' {
   interface AxiosRequestConfig {
-    /** true면 401 UNAUTHORIZED여도 로그인 화면으로 보내지 않는다. 로그인 여부를 묻는 getMe만 쓴다. */
+    /** true면 401 UNAUTHORIZED여도 로그인 화면으로 보내지 않는다. 로그인 여부를 묻는 getMe와 공개 화면인 홈의 결제 필요 카드 조회(getMyActiveReservations)가 쓴다. */
     skipUnauthorizedHandler?: boolean
   }
 }

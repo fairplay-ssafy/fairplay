@@ -1,9 +1,12 @@
 import type {
+  FacilitySlot,
   FacilitySummary,
   MyReservationListItem,
   ReservationStatus,
+  ReservationType,
   WaitlistStatus,
 } from '@/api/types'
+import { formatPrice } from '@/utils/format'
 
 /** 상태값 → 화면 문구 변환은 이 파일에서만 한다. 화면에 HELD 같은 상태값을 그대로 쓰지 않는다. */
 export const reservationStatusLabels: Record<ReservationStatus, string> = {
@@ -20,6 +23,12 @@ export const waitlistStatusLabels: Record<WaitlistStatus, string> = {
   OFFER_EXPIRED: '기한 지남',
   SKIPPED_LIMIT: '한도로 건너뜀',
   CANCELLED: '대기 취소',
+}
+
+/** 홈 결제 필요 카드 묶음 제목 (docs/api-spec.md 6번 GET /api/me/reservations/active) */
+export const activeReservationTitles: Record<ReservationType, string> = {
+  NORMAL: '진행 중인 예약',
+  SUCCESSION: '대기했던 자리가 잡혔어요',
 }
 
 /** 무료 승계 예약. 결제 대신 수락만 하므로 "예약 확정"·"수락 기한"으로 안내한다 (docs/api-spec.md 6번) */
@@ -62,4 +71,32 @@ export function facilityAvailability(
     return { label: `마감 · 대기 ${item.waitingCount}명`, tone: 'waiting' }
   }
   return { label: '오늘 빈자리 없음', tone: 'none' }
+}
+
+/** 슬롯 카드 상태 문구 색. available: 예약 가능, full: 마감, mine: 내 예약·대기, past: 지난 슬롯 */
+export type SlotTone = 'available' | 'full' | 'mine' | 'past'
+
+/**
+ * 슬롯 카드 상태 문구 (Figma SlotCard, docs/api-spec.md 4번 슬롯 목록).
+ * 남은 자리 숫자는 내려오지 않아 쓰지 않는다. MY_RESERVATION은 예약 상태가 응답에 없어 "내 예약"만 쓴다.
+ * MY_WAITLIST의 순번은 WAITING일 때만 오므로 없으면(OFFERED) "내 대기"만 쓴다.
+ */
+export function slotStateLabel(
+  slot: Pick<FacilitySlot, 'state' | 'price' | 'waitingCount' | 'myRank' | 'myAhead'>,
+): { label: string; tone: SlotTone } {
+  switch (slot.state) {
+    case 'AVAILABLE':
+      return { label: `${formatPrice(slot.price)} · 예약 가능`, tone: 'available' }
+    case 'FULL':
+      return { label: `마감 · 대기 ${slot.waitingCount}명`, tone: 'full' }
+    case 'PAST':
+      return { label: '지난 슬롯', tone: 'past' }
+    case 'MY_RESERVATION':
+      return { label: '내 예약', tone: 'mine' }
+    case 'MY_WAITLIST': {
+      if (slot.myRank === null) return { label: '내 대기', tone: 'mine' }
+      const ahead = slot.myAhead ? ` · 내 앞 ${slot.myAhead}명` : ''
+      return { label: `내 대기 · ${slot.myRank}번${ahead}`, tone: 'mine' }
+    }
+  }
 }
