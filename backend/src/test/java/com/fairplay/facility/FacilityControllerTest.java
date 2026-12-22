@@ -111,6 +111,7 @@ class FacilityControllerTest {
                 .param("lng", "127.0321")
                 .param("radiusKm", "2")
                 .param("sort", "distance")
+                .param("favorite", "true")
                 .with(login()))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.data.count").value(0))
@@ -129,11 +130,12 @@ class FacilityControllerTest {
                 37.5521,
                 127.0321,
                 2.0,
-                "distance"));
+                "distance",
+                true));
   }
 
   @Test
-  @DisplayName("로그인하지 않았으면 401이 아니라 200이고 userId와 빠진 파라미터를 null(available은 false)로 넘긴다")
+  @DisplayName("로그인하지 않았으면 401이 아니라 200이고 userId와 빠진 파라미터를 null(available·favorite은 false)로 넘긴다")
   void allowsAnonymous() throws Exception {
     given(facilityService.search(any(), any())).willReturn(new FacilityListResponse(0, List.of()));
 
@@ -143,7 +145,7 @@ class FacilityControllerTest {
         .search(
             null,
             new SearchFacilitiesRequest(
-                null, null, null, false, null, null, null, null, null, null));
+                null, null, null, false, null, null, null, null, null, null, false));
   }
 
   @Test
@@ -161,7 +163,7 @@ class FacilityControllerTest {
   @Test
   @DisplayName("available이 참·거짓 값이 아니거나 좌표·반경이 숫자가 아니면 400 INVALID_INPUT과 파라미터 이름을 주고 검색하지 않는다")
   void rejectsInvalidSearchParameterTypes() throws Exception {
-    for (String parameter : List.of("available", "lat", "lng", "radiusKm")) {
+    for (String parameter : List.of("available", "favorite", "lat", "lng", "radiusKm")) {
       mockMvc
           .perform(get("/api/facilities").param(parameter, "abc"))
           .andExpect(status().isBadRequest())

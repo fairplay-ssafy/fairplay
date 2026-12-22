@@ -24,8 +24,9 @@ public class FacilityController {
   /**
    * GET /api/facilities — 시설 검색 (docs/api-spec.md 4번). 로그인 없이도 조회한다 (SecurityConfig permitAll).
    *
-   * <p>favorite 파라미터는 #35에서 추가하며 지금은 무시한다. date가 yyyy-MM-dd가 아니거나 available이 참·거짓 값이 아니거나
-   * lat·lng·radiusKm가 숫자가 아니면 400 INVALID_INPUT이다. 나머지 입력 검증은 {@link FacilityService#search}.
+   * <p>date가 yyyy-MM-dd가 아니거나 available·favorite이 참·거짓 값이 아니거나 lat·lng·radiusKm가 숫자가 아니면 400
+   * INVALID_INPUT이다. 비로그인으로 favorite=true면 401 UNAUTHORIZED다. 나머지 입력 검증은 {@link
+   * FacilityService#search}.
    */
   @GetMapping("/api/facilities")
   public ApiResponse<FacilityListResponse> search(
@@ -39,11 +40,12 @@ public class FacilityController {
       @RequestParam(required = false) Double lat,
       @RequestParam(required = false) Double lng,
       @RequestParam(required = false) Double radiusKm,
-      @RequestParam(required = false) String sort) {
+      @RequestParam(required = false) String sort,
+      @RequestParam(defaultValue = "false") boolean favorite) {
     Long userId = user == null ? null : user.userId();
     SearchFacilitiesRequest request =
         new SearchFacilitiesRequest(
-            q, sport, date, available, timeFrom, timeTo, lat, lng, radiusKm, sort);
+            q, sport, date, available, timeFrom, timeTo, lat, lng, radiusKm, sort, favorite);
     return ApiResponse.ok(facilityService.search(userId, request));
   }
 

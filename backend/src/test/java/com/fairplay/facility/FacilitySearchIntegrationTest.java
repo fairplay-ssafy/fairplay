@@ -307,6 +307,47 @@ class FacilitySearchIntegrationTest {
   }
 
   @Test
+  @DisplayName("favorite=true면 본인의 ACTIVE 즐겨찾기 시설만 다른 조건과 함께 주고 count도 그 수다")
+  void filtersByFavorite() {
+    Long userId = insertUser();
+    Long otherId = insertUser();
+    Long open = insertFacility("빈자리 즐겨찾기", "중구");
+    insertSlot(insertSpace(open, 1, "테니스장"), TODAY_LATER, 1, "ACTIVE");
+    Long full = insertFacility("마감 즐겨찾기", "중구");
+    insertSlot(insertSpace(full, 1, "테니스장"), TODAY_LATER, 0, "ACTIVE");
+    Long released = insertFacility("해제한 즐겨찾기", "중구");
+    insertSpace(released, 1, "테니스장");
+    Long othersOnly = insertFacility("남의 즐겨찾기", "중구");
+    insertSpace(othersOnly, 1, "테니스장");
+    Long hidden = insertFacility("숨긴 즐겨찾기", "중구", "HIDDEN");
+    insertSpace(hidden, 1, "테니스장");
+    insertFavorite(userId, open, "ACTIVE");
+    insertFavorite(userId, full, "ACTIVE");
+    insertFavorite(userId, released, "INACTIVE");
+    insertFavorite(userId, hidden, "ACTIVE");
+    insertFavorite(otherId, othersOnly, "ACTIVE");
+
+    FacilityListResponse favorites = search(userId, request().favorite());
+
+    assertThat(favorites.count()).isEqualTo(2);
+    assertThat(ids(favorites)).containsExactly(open, full);
+    assertThat(favorites.items())
+        .extracting(FacilitySummaryResponse::favorite)
+        .containsExactly(true, true);
+    assertThat(ids(search(userId, request().favorite().available()))).containsExactly(open);
+  }
+
+  @Test
+  @DisplayName("로그인 없이 favorite=true면 401 UNAUTHORIZED이고, favorite=false면 200이다")
+  void requiresLoginForFavoriteFilter() throws Exception {
+    mockMvc
+        .perform(get("/api/facilities").param("favorite", "true"))
+        .andExpect(status().isUnauthorized())
+        .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+    mockMvc.perform(get("/api/facilities").param("favorite", "false")).andExpect(status().isOk());
+  }
+
+  @Test
   @DisplayName("로그인 없이 GET /api/facilities를 부르면 200과 명세의 필드 10개를 준다")
   void allowsAnonymousRequest() throws Exception {
     Long facilityId = insertFacility("응봉공원 테니스장", "성동구");
@@ -710,6 +751,12 @@ class FacilitySearchIntegrationTest {
     private Double lng;
     private Double radiusKm;
     private String sort;
+    private boolean favorite;
+
+    Request favorite() {
+      favorite = true;
+      return this;
+    }
 
     Request q(String value) {
       q = value;
@@ -755,7 +802,7 @@ class FacilitySearchIntegrationTest {
 
     SearchFacilitiesRequest build() {
       return new SearchFacilitiesRequest(
-          q, sport, date, available, timeFrom, timeTo, lat, lng, radiusKm, sort);
+          q, sport, date, available, timeFrom, timeTo, lat, lng, radiusKm, sort, favorite);
     }
   }
 }

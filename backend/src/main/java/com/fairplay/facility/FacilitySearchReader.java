@@ -38,6 +38,7 @@ class FacilitySearchReader {
    *   <li>:timeFrom·:timeTo: 시작 시각이 timeFrom 이상 timeTo 미만인 슬롯만 요약에 센다. 요약 서브쿼리 안에 있어 빈자리·대기 수에
    *       함께 적용되고 시설은 거르지 않는다
    *   <li>:available이 참이면 availableSlotCount가 0보다 큰 시설만
+   *   <li>:favoriteOnly가 참이면 위 favorite이 true인 시설만
    *   <li>distance_m: (:lng, :lat)에서의 거리(m). :radiusKm는 반올림하지 않은 거리와 비교한다. 정렬은 거리, 같으면 시설 id
    * </ul>
    *
@@ -80,6 +81,7 @@ class FacilitySearchReader {
                         WHERE b.facility_id = f.id AND b.status = 'ACTIVE'
                           AND b.sport LIKE :q ESCAPE '\\\\'))
         AND (:available = FALSE OR summary.available_slot_count > 0)
+        AND (:favoriteOnly = FALSE OR fv.id IS NOT NULL)
         AND (:radiusKm IS NULL
              OR ST_Distance_Sphere(POINT(f.lng, f.lat), POINT(:lng, :lat)) / 1000 <= :radiusKm)
       ORDER BY distance_m, f.id
@@ -113,6 +115,7 @@ class FacilitySearchReader {
             .addValue("lat", condition.lat(), Types.DOUBLE)
             .addValue("lng", condition.lng(), Types.DOUBLE)
             .addValue("radiusKm", condition.radiusKm(), Types.DOUBLE)
+            .addValue("favoriteOnly", condition.favoriteOnly(), Types.BOOLEAN)
             .addValue("userId", condition.userId(), Types.BIGINT);
     return jdbcTemplate.query(SELECT_SUMMARY_SQL, params, (rs, rowNum) -> toRow(rs));
   }
@@ -148,7 +151,7 @@ class FacilitySearchReader {
   }
 
   /**
-   * 검색 조건. available·lat·lng 말고는 null이면 쓰지 않는다.
+   * 검색 조건. available·lat·lng·favoriteOnly 말고는 null이면 쓰지 않는다.
    *
    * @param likePattern 이미 이스케이프하고 %로 감싼 값
    * @param date null이면 DB의 오늘(CURDATE())
@@ -166,6 +169,7 @@ class FacilitySearchReader {
       double lat,
       double lng,
       Double radiusKm,
+      boolean favoriteOnly,
       Long userId) {}
 
   record Row(
