@@ -70,6 +70,28 @@ export interface MeResponse {
   isDemo: boolean
 }
 
+/** POST /api/auth/signup 요청 (docs/api-spec.md 3번) */
+export interface SignupRequest {
+  email: string
+  password: string
+  passwordConfirm: string
+  name: string
+  termsAgreed: boolean
+  notifyOptIn: boolean
+}
+
+/** POST /api/auth/signup 201. 가입과 함께 로그인 세션이 생긴다 */
+export interface SignupResponse {
+  userId: number
+  email: string
+  name: string
+}
+
+/** 400 INVALID_INPUT의 data (docs/api-spec.md 1번 입력 오류) */
+export interface InvalidInputData {
+  fields: FieldError[]
+}
+
 /** 예약 응답의 slot (docs/api-spec.md 6번) */
 export interface ReservationSlot {
   slotId: number

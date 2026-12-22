@@ -5,6 +5,7 @@ import { getServerTimeOffsetMs } from '@/api/client'
 import { ApiError, type ReservationStatus } from '@/api/types'
 import AppButton from '@/components/common/AppButton.vue'
 import type { IconName } from '@/components/common/AppIcon.vue'
+import AppInput from '@/components/common/AppInput.vue'
 import BottomSheet from '@/components/common/BottomSheet.vue'
 import ConfirmModal from '@/components/common/ConfirmModal.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
@@ -68,6 +69,12 @@ function submit(): void {
     isSubmitting.value = false
   }, 1500)
 }
+
+// AppInput: 기본 · 도움말 · 도움말 오류 색 · 서버 오류 (문구는 Figma AUTH-b·d 그대로)
+const inputEmail = ref('')
+const inputPassword = ref('')
+const inputPasswordInvalid = ref('abc')
+const inputDuplicate = ref('minsu@example.com')
 
 const toast = useToastStore()
 const sampleError = new ApiError(
@@ -277,6 +284,42 @@ onUnmounted(() => {
         <AppButton class="flex-1" variant="ghost">취소</AppButton>
         <AppButton class="flex-1">결제하기</AppButton>
       </div>
+    </section>
+
+    <section class="preview-section">
+      <h2 class="type-title-s">AppInput</h2>
+      <AppInput
+        v-model="inputEmail"
+        class="w-full"
+        label="이메일"
+        type="email"
+        autocomplete="off"
+      />
+      <AppInput
+        v-model="inputPassword"
+        class="w-full"
+        label="비밀번호"
+        type="password"
+        autocomplete="off"
+        hint="8자 이상, 영문과 숫자를 섞어 주세요"
+      />
+      <AppInput
+        v-model="inputPasswordInvalid"
+        class="w-full"
+        label="비밀번호 (규칙 위반)"
+        type="password"
+        autocomplete="off"
+        hint="8자 이상, 영문과 숫자를 섞어 주세요"
+        hint-tone="danger"
+      />
+      <AppInput
+        v-model="inputDuplicate"
+        class="w-full"
+        label="이메일 (서버 오류)"
+        type="email"
+        autocomplete="off"
+        error="이미 가입된 이메일이에요. 로그인해 주세요"
+      />
     </section>
 
     <section class="preview-section">
