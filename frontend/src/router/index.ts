@@ -7,6 +7,7 @@ import HomeView from '@/views/HomeView.vue'
 import LoginView from '@/views/LoginView.vue'
 import NotificationListView from '@/views/NotificationListView.vue'
 import PaymentView from '@/views/PaymentView.vue'
+import ReservationDetailView from '@/views/ReservationDetailView.vue'
 import ReservationListView from '@/views/ReservationListView.vue'
 import SearchView from '@/views/SearchView.vue'
 import SignupView from '@/views/SignupView.vue'
@@ -70,6 +71,12 @@ const router = createRouter({
           name: 'reservations',
           component: ReservationListView,
           meta: { tab: 'reservations' },
+        },
+        // 숫자가 아닌 id는 서버에 보내지 않는다(not-found → 홈). meta.tab이 없어 탭바를 숨긴다
+        {
+          path: 'reservations/:reservationId(\\d+)',
+          name: 'reservation-detail',
+          component: ReservationDetailView,
         },
         {
           path: 'waitlists',

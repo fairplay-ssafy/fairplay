@@ -15,6 +15,7 @@ src/
 ├── composables/    useCountdown, usePolling
 ├── router/
 ├── constants/      statusLabels.ts (상태값 → 화면 문구)
+├── utils/          format.ts (날짜·금액 표시 함수. 표시만 하고 시각 비교는 하지 않는다)
 └── styles/         tokens.css (--fp-* 디자인 토큰), typography.css (type-* 글자 클래스), main.css
 ```
 
