@@ -51,4 +51,15 @@ public interface SlotRepository extends JpaRepository<Slot, Long> {
       "UPDATE Slot s SET s.pendingAssignment = s.pendingAssignment - 1 "
           + "WHERE s.id = :slotId AND s.pendingAssignment > 0")
   int decreasePendingAssignment(@Param("slotId") Long slotId);
+
+  /**
+   * 배정할 대기자가 없어 승계 대기 자리 1개를 일반 예약 자리로 돌린다 (docs/erd.md "대기자 없음"). 0보다 클 때만 바꾼다. 슬롯 행을
+   * 잠근 뒤에 부른다.
+   */
+  @Modifying(clearAutomatically = true)
+  @Query(
+      "UPDATE Slot s SET s.pendingAssignment = s.pendingAssignment - 1, "
+          + "s.remaining = s.remaining + 1 "
+          + "WHERE s.id = :slotId AND s.pendingAssignment > 0")
+  int releasePendingToRemaining(@Param("slotId") Long slotId);
 }

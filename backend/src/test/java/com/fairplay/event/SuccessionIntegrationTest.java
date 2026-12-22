@@ -153,8 +153,8 @@ class SuccessionIntegrationTest {
   }
 
   @Test
-  @DisplayName("대기자가 없으면 아무것도 바꾸지 않고 승계 대기 자리를 그대로 두며 HANDED_OVER 알림도 없다")
-  void doesNothingWhenNoWaiting() {
+  @DisplayName("대기자가 없으면 자리를 일반 예약으로 열어(remaining 1, pending 0) 슬롯 이력 1행을 남기고 HANDED_OVER 알림은 없다")
+  void opensSlotWhenNoWaiting() {
     Long slotId = insertSlot(DAY_AFTER_10, 6000, 0, 0);
     Long cancellerId = insertUser();
     Long cancelledId = insertConfirmedWithPayment(cancellerId, slotId);
@@ -171,11 +171,97 @@ class SuccessionIntegrationTest {
     process(eventId, slotId, cancelledId);
 
     assertThat(inboxCount(eventId)).isEqualTo(1);
-    assertThat(slotCounters(slotId)).containsExactly(0, 1);
+    assertThat(slotCounters(slotId)).containsExactly(1, 0);
     assertThat(count("SELECT COUNT(*) FROM reservation WHERE type = 'SUCCESSION'")).isZero();
     assertThat(waitlistStatuses(otherWaiting)).containsExactly("WAITING");
-    assertThat(eventHistories(eventId)).isEmpty();
+    assertThat(eventHistories(eventId)).containsExactly(slotOpened(slotId));
+    assertThat(exhaustedReasons(eventId)).containsExactly("WAITLIST_EXHAUSTED");
+    assertThat(slotCounters(otherSlotId)).containsExactly(0, 0);
     assertThat(notifications()).isEmpty();
+  }
+
+  @Test
+  @DisplayName("대기자가 없어 연 자리는 다른 사용자가 일반 임시 예약으로 잡을 수 있고, 승계 대기 자리가 남지 않는다(⑥)")
+  void openedSlotCanBeHeldByAnotherUser() {
+    Long slotId = insertSlot(DAY_AFTER_10, 6000, 0, 0);
+    Long cancellerId = insertUser();
+    Long cancelledId = insertConfirmedWithPayment(cancellerId, slotId);
+    reservationService.cancel(cancellerId, cancelledId);
+    process(onlyOutboxEventId(), slotId, cancelledId);
+    // ⑥은 1분 넘게 남은 승계 대기 자리를 본다. updated_at을 과거로 돌려도 pending이 0이라 걸리지 않아야 한다
+    jdbcTemplate.update(
+        "UPDATE slot SET updated_at = NOW(6) - INTERVAL 2 MINUTE WHERE id = ?", slotId);
+    assertThat(stalePendingSlots()).isEmpty();
+
+    Long otherUserId = insertUser();
+    var result = reservationService.hold(otherUserId, slotId);
+
+    assertThat(result.created()).isTrue();
+    assertThat(slotCounters(slotId)).containsExactly(0, 0);
+    assertThat(
+            count(
+                "SELECT COUNT(*) FROM reservation WHERE user_id = ? AND slot_id = ? "
+                    + "AND type = 'NORMAL' AND status = 'HELD'",
+                otherUserId,
+                slotId))
+        .isEqualTo(1);
+  }
+
+  @Test
+  @DisplayName("대기자 없음으로 같은 eventId를 두 번 처리하면 자리는 한 번만 열리고 슬롯 이력도 1행이다")
+  void opensSlotOnceForSameEvent() {
+    Long slotId = insertSlot(DAY_AFTER_10, 6000, 0, 0);
+    Long cancellerId = insertUser();
+    Long cancelledId = insertConfirmedWithPayment(cancellerId, slotId);
+    reservationService.cancel(cancellerId, cancelledId);
+    UUID eventId = onlyOutboxEventId();
+
+    process(eventId, slotId, cancelledId);
+    process(eventId, slotId, cancelledId);
+
+    assertThat(inboxCount(eventId)).isEqualTo(1);
+    assertThat(slotCounters(slotId)).containsExactly(1, 0);
+    assertThat(eventHistories(eventId)).containsExactly(slotOpened(slotId));
+    assertThat(notifications()).isEmpty();
+  }
+
+  @Test
+  @DisplayName("운영 중지(INACTIVE) 슬롯도 대기자가 없으면 똑같이 열고 이력의 from·to는 INACTIVE다")
+  void opensInactiveSlotWhenNoWaiting() {
+    Long slotId = insertSlot(DAY_AFTER_10, 6000, 0, 0);
+    Long cancellerId = insertUser();
+    Long cancelledId = insertConfirmedWithPayment(cancellerId, slotId);
+    reservationService.cancel(cancellerId, cancelledId);
+    jdbcTemplate.update("UPDATE slot SET status = 'INACTIVE' WHERE id = ?", slotId);
+    UUID eventId = onlyOutboxEventId();
+
+    process(eventId, slotId, cancelledId);
+
+    assertThat(slotCounters(slotId)).containsExactly(1, 0);
+    assertThat(eventHistories(eventId))
+        .containsExactly(List.of("SLOT", slotId, "INACTIVE", "INACTIVE"));
+  }
+
+  @Test
+  @DisplayName("승계 대기 자리가 이미 0이면(자리 수 어긋남) 예외로 전부 롤백해 inbox도 이력도 남지 않는다")
+  void rollsBackWhenNoPendingToRelease() {
+    Long slotId = insertSlot(DAY_AFTER_10, 6000, 0, 0);
+    Long cancellerId = insertUser();
+    Long cancelledId = insertConfirmedWithPayment(cancellerId, slotId);
+    reservationService.cancel(cancellerId, cancelledId);
+    UUID eventId = onlyOutboxEventId();
+    // 자리 수가 어긋난 상태를 직접 만든다
+    jdbcTemplate.update(
+        "UPDATE slot SET pending_assignment = 0, remaining = 1 WHERE id = ?", slotId);
+
+    assertThatThrownBy(() -> process(eventId, slotId, cancelledId))
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining("no pending assignment to release");
+
+    assertThat(inboxCount(eventId)).isZero();
+    assertThat(slotCounters(slotId)).containsExactly(1, 0);
+    assertThat(eventHistories(eventId)).isEmpty();
+    // ④(처리되지 않은 이벤트)는 1분 뒤에만 보므로 tearDown 검사에 걸리지 않는다
   }
 
   @ParameterizedTest
@@ -216,7 +302,7 @@ class SuccessionIntegrationTest {
   }
 
   @Test
-  @DisplayName("대기자 모두 같은 날 예약이 있으면 모두 SKIPPED_LIMIT이고 배정·HANDED_OVER 없이 승계 대기 자리를 그대로 둔다")
+  @DisplayName("대기자 모두 같은 날 예약이 있으면 모두 SKIPPED_LIMIT이고 배정·HANDED_OVER 없이 자리를 일반 예약으로 연다")
   void skipsAllWhenEveryoneHasReservationOnSameDate() {
     Long slotId = insertSlot(DAY_AFTER_10, 6000, 0, 0);
     Long cancellerId = insertUser();
@@ -235,9 +321,13 @@ class SuccessionIntegrationTest {
     process(eventId, slotId, cancelledId);
 
     assertThat(waitlistStatuses(first, second)).containsExactly("SKIPPED_LIMIT", "SKIPPED_LIMIT");
-    assertThat(slotCounters(slotId)).containsExactly(0, 1);
+    assertThat(slotCounters(slotId)).containsExactly(1, 0);
     assertThat(count("SELECT COUNT(*) FROM reservation WHERE type = 'SUCCESSION'")).isZero();
-    assertThat(eventHistories(eventId)).hasSize(2);
+    assertThat(eventHistories(eventId))
+        .containsExactly(
+            List.of("WAITLIST", first, "WAITING", "SKIPPED_LIMIT"),
+            List.of("WAITLIST", second, "WAITING", "SKIPPED_LIMIT"),
+            slotOpened(slotId));
     assertThat(notifications()).isEmpty();
   }
 
@@ -498,8 +588,35 @@ class SuccessionIntegrationTest {
   }
 
   @Test
-  @DisplayName("만료 뒤 대기자가 없으면 승계 대기 자리를 그대로 두고 OFFER_EXPIRED 알림만 남는다")
-  void keepsPendingWhenNoWaitingAfterOfferExpired() {
+  @DisplayName("대기자가 없는 슬롯에서 승계 배정을 포기하면 그 OfferExpired로 자리를 일반 예약으로 열고 알림은 없다")
+  void opensSlotWhenNoWaitingAfterAbandonedSuccession() {
+    Long slotId = insertSlot(DAY_AFTER_10, 6000, 0, 0);
+    Long firstUserId = insertUser();
+    ExpiredSuccession abandoned = insertExpiredSuccession(firstUserId, slotId);
+    jdbcTemplate.update(
+        "UPDATE reservation SET expires_at = NOW(6) + INTERVAL 5 MINUTE WHERE id = ?",
+        abandoned.reservationId());
+
+    reservationService.abandon(firstUserId, abandoned.reservationId());
+    assertThat(slotCounters(slotId)).containsExactly(0, 1);
+    UUID eventId = onlyOutboxEventId();
+    processExpired(eventId, slotId, abandoned);
+
+    assertThat(inboxCount(eventId)).isEqualTo(1);
+    assertThat(slotCounters(slotId)).containsExactly(1, 0);
+    assertThat(count("SELECT COUNT(*) FROM reservation WHERE status = 'HELD'")).isZero();
+    assertThat(eventHistories(eventId))
+        .containsExactly(
+            List.of("RESERVATION", abandoned.reservationId(), "HELD", "EXPIRED"),
+            List.of("WAITLIST", abandoned.waitlistId(), "OFFERED", "OFFER_EXPIRED"),
+            slotOpened(slotId));
+    assertThat(exhaustedReasons(eventId)).containsExactly("WAITLIST_EXHAUSTED");
+    assertThat(notifications()).isEmpty();
+  }
+
+  @Test
+  @DisplayName("만료 뒤 대기자가 없으면 자리를 일반 예약으로 열고 OFFER_EXPIRED 알림만 남는다")
+  void opensSlotWhenNoWaitingAfterOfferExpired() {
     Long slotId = insertSlot(DAY_AFTER_10, 6000, 0, 0);
     Long firstUserId = insertUser();
     ExpiredSuccession expired = insertExpiredSuccession(firstUserId, slotId);
@@ -509,10 +626,15 @@ class SuccessionIntegrationTest {
     processExpired(eventId, slotId, expired);
 
     assertThat(inboxCount(eventId)).isEqualTo(1);
-    // 일반 개방(#72) 전이라 자리는 승계 대기 자리로 남는다
-    assertThat(slotCounters(slotId)).containsExactly(0, 1);
+    assertThat(slotCounters(slotId)).containsExactly(1, 0);
     assertThat(count("SELECT COUNT(*) FROM reservation WHERE status = 'HELD'")).isZero();
-    assertThat(eventHistories(eventId)).hasSize(2);
+    // 만료 트랜잭션의 두 이력은 OfferExpired와 같은 eventId로 남는다
+    assertThat(eventHistories(eventId))
+        .containsExactly(
+            List.of("RESERVATION", expired.reservationId(), "HELD", "EXPIRED"),
+            List.of("WAITLIST", expired.waitlistId(), "OFFERED", "OFFER_EXPIRED"),
+            slotOpened(slotId));
+    assertThat(exhaustedReasons(eventId)).containsExactly("WAITLIST_EXHAUSTED");
     assertThat(notifications())
         .containsExactly(List.of(firstUserId, "OFFER_EXPIRED", expired.reservationId()));
   }
@@ -714,6 +836,25 @@ class SuccessionIntegrationTest {
                 rs.getString(3) == null ? "" : rs.getString(3),
                 rs.getString(4)),
         eventId.toString());
+  }
+
+  /** 대기자 없음으로 자리를 연 슬롯 이력. 슬롯 상태는 바뀌지 않는다. */
+  private List<Object> slotOpened(Long slotId) {
+    return List.of("SLOT", slotId, "ACTIVE", "ACTIVE");
+  }
+
+  private List<String> exhaustedReasons(UUID eventId) {
+    return jdbcTemplate.queryForList(
+        "SELECT reason FROM status_history WHERE event_id = ? AND target_type = 'SLOT'",
+        String.class,
+        eventId.toString());
+  }
+
+  /** docs/erd.md ⑥ 승계 멈춤. */
+  private List<Map<String, Object>> stalePendingSlots() {
+    return jdbcTemplate.queryForList(
+        "SELECT s.id FROM slot s WHERE s.pending_assignment > 0 "
+            + "AND s.updated_at < NOW(6) - INTERVAL 1 MINUTE");
   }
 
   /** [user_id, type, reservation_id] */
