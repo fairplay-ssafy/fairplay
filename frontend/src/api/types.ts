@@ -210,6 +210,19 @@ export interface CancelReservationResponse {
   refundAmount: number
 }
 
+/** GET /api/me/waitlists의 항목 (docs/api-spec.md 7번). 해당하지 않는 필드도 null로 온다 */
+export type MyWaitlistItem = { waitlistId: number; slot: ReservationSlot } & (
+  | { status: 'WAITING'; reservationId: null; expiresAt: null; rank: number; ahead: number }
+  | { status: 'OFFERED'; reservationId: number; expiresAt: string; rank: null; ahead: null }
+)
+
+export interface MyWaitlistListResponse {
+  /** WAITING·OFFERED 수 */
+  activeCount: number
+  limit: number
+  items: MyWaitlistItem[]
+}
+
 /** GET /api/facilities 요청 파라미터 (docs/api-spec.md 4번). 지금은 검색어와 종목만 보낸다 */
 export interface FacilitySearchParams {
   /** 시설 이름·자치구·종목 검색어 */
