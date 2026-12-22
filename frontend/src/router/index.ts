@@ -4,6 +4,7 @@ import AppLayout from '@/components/common/AppLayout.vue'
 import AccountView from '@/views/AccountView.vue'
 import DemoUserSelectView from '@/views/DemoUserSelectView.vue'
 import FacilityDetailView from '@/views/FacilityDetailView.vue'
+import FacilityRulesView from '@/views/FacilityRulesView.vue'
 import HomeView from '@/views/HomeView.vue'
 import LoginView from '@/views/LoginView.vue'
 import NotificationListView from '@/views/NotificationListView.vue'
@@ -66,6 +67,12 @@ const router = createRouter({
           name: 'facility-detail',
           component: FacilityDetailView,
           meta: { access: 'public', tab: 'home' },
+        },
+        // 로그인 필요. meta.tab이 없어 탭바를 숨긴다
+        {
+          path: 'facilities/:facilityId(\\d+)/rules',
+          name: 'facility-rules',
+          component: FacilityRulesView,
         },
         { path: 'pay/:reservationId', name: 'payment', component: PaymentView },
         {
