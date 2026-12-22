@@ -130,56 +130,63 @@ const pastGroups = computed<Group[]>(() => {
     </button>
   </div>
 
-  <main
-    id="reservation-tabpanel"
-    role="tabpanel"
-    :aria-labelledby="`reservation-tab-${tab}`"
-    class="flex flex-1 flex-col"
-  >
-    <div v-if="!current && error" class="flex flex-1 items-center justify-center p-(--fp-space-20)">
-      <p role="alert" class="type-body-s text-center break-keep text-(--fp-text-primary)">
-        {{ error.message }}
-      </p>
-    </div>
-
+  <main class="flex flex-1 flex-col">
+    <!-- main에 다른 role을 주면 본문 랜드마크가 사라지므로 탭 패널은 안쪽 div에 둔다 -->
     <div
-      v-else-if="current && current.items.length === 0"
-      class="flex flex-1 items-center justify-center py-(--fp-space-40)"
+      id="reservation-tabpanel"
+      role="tabpanel"
+      :aria-labelledby="`reservation-tab-${tab}`"
+      tabindex="0"
+      class="flex flex-1 flex-col"
     >
-      <EmptyState
-        icon="calendar"
-        title="아직 예약이 없어요"
-        description="홈에서 시설을 찾아 시간을 골라 보세요"
+      <div
+        v-if="!current && error"
+        class="flex flex-1 items-center justify-center p-(--fp-space-20)"
       >
-        <AppButton variant="secondary" size="medium" :to="{ name: 'home' }">
-          시설 찾아보기
-        </AppButton>
-      </EmptyState>
-    </div>
+        <p role="alert" class="type-body-s text-center break-keep text-(--fp-text-primary)">
+          {{ error.message }}
+        </p>
+      </div>
 
-    <div v-else-if="current" class="flex flex-col gap-(--fp-space-24) p-(--fp-space-20)">
-      <section v-for="group in tab === 'upcoming' ? upcomingGroups : pastGroups" :key="group.key">
-        <h2
-          :class="
-            tab === 'upcoming'
-              ? 'type-body-l-strong text-(--fp-text-primary)'
-              : 'type-caption text-(--fp-text-secondary)'
-          "
+      <div
+        v-else-if="current && current.items.length === 0"
+        class="flex flex-1 items-center justify-center py-(--fp-space-40)"
+      >
+        <EmptyState
+          icon="calendar"
+          title="아직 예약이 없어요"
+          description="홈에서 시설을 찾아 시간을 골라 보세요"
         >
-          {{ group.title }}
-        </h2>
-        <ul class="mt-(--fp-space-12) flex flex-col gap-(--fp-space-12)">
-          <li v-for="item in group.items" :key="item.reservationId">
-            <HeldReservationItem v-if="item.status === 'HELD'" :item="item" @expire="refresh" />
-            <ReservationItem
-              v-else
-              :item="item"
-              :to="{ name: 'reservation-detail', params: { reservationId: item.reservationId } }"
-              :detail="tab === 'upcoming' ? item.slot.spaceName : pastReservationNote(item)"
-            />
-          </li>
-        </ul>
-      </section>
+          <AppButton variant="secondary" size="medium" :to="{ name: 'home' }">
+            시설 찾아보기
+          </AppButton>
+        </EmptyState>
+      </div>
+
+      <div v-else-if="current" class="flex flex-col gap-(--fp-space-24) p-(--fp-space-20)">
+        <section v-for="group in tab === 'upcoming' ? upcomingGroups : pastGroups" :key="group.key">
+          <h2
+            :class="
+              tab === 'upcoming'
+                ? 'type-body-l-strong text-(--fp-text-primary)'
+                : 'type-caption text-(--fp-text-secondary)'
+            "
+          >
+            {{ group.title }}
+          </h2>
+          <ul class="mt-(--fp-space-12) flex flex-col gap-(--fp-space-12)">
+            <li v-for="item in group.items" :key="item.reservationId">
+              <HeldReservationItem v-if="item.status === 'HELD'" :item="item" @expire="refresh" />
+              <ReservationItem
+                v-else
+                :item="item"
+                :to="{ name: 'reservation-detail', params: { reservationId: item.reservationId } }"
+                :detail="tab === 'upcoming' ? item.slot.spaceName : pastReservationNote(item)"
+              />
+            </li>
+          </ul>
+        </section>
+      </div>
     </div>
   </main>
 </template>
