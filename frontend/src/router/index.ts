@@ -2,6 +2,7 @@ import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
 
 import AppLayout from '@/components/common/AppLayout.vue'
 import AccountView from '@/views/AccountView.vue'
+import DemoUserSelectView from '@/views/DemoUserSelectView.vue'
 import FacilityDetailView from '@/views/FacilityDetailView.vue'
 import HomeView from '@/views/HomeView.vue'
 import LoginView from '@/views/LoginView.vue'
@@ -93,6 +94,13 @@ const router = createRouter({
         { path: 'me', name: 'account', component: AccountView },
         { path: 'login', name: 'login', component: LoginView, meta: { access: 'guest' } },
         { path: 'signup', name: 'signup', component: SignupView, meta: { access: 'guest' } },
+        // 로그인한 사람도 계정을 바꿀 수 있게 public이다 (#30). 시연 API가 없는 profile이면 서버 문구를 보여 준다
+        {
+          path: 'demo',
+          name: 'demo-users',
+          component: DemoUserSelectView,
+          meta: { access: 'public' },
+        },
         ...devRoutes,
       ],
     },

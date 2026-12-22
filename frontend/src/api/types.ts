@@ -87,6 +87,36 @@ export interface SignupResponse {
   name: string
 }
 
+/** POST /api/auth/login 요청 (docs/api-spec.md 3번) */
+export interface LoginRequest {
+  email: string
+  password: string
+}
+
+/** POST /api/auth/login 200. 실패는 401 LOGIN_FAILED 하나뿐이다 */
+export interface LoginResponse {
+  userId: number
+  name: string
+}
+
+/** GET /api/demo/users의 항목 (docs/api-spec.md 3번, demo profile) */
+export interface DemoUser {
+  userId: number
+  name: string
+  email: string
+}
+
+/** GET /api/demo/users 200 */
+export interface DemoUsersResponse {
+  items: DemoUser[]
+}
+
+/** POST /api/demo/login/{userId} 200. 비밀번호 없이 그 사용자로 세션을 바꾼다 */
+export interface DemoLoginResponse {
+  userId: number
+  name: string
+}
+
 /** 400 INVALID_INPUT의 data (docs/api-spec.md 1번 입력 오류) */
 export interface InvalidInputData {
   fields: FieldError[]
