@@ -3,6 +3,7 @@ import type {
   FacilitySummary,
   MyReservationListItem,
   ReservationStatus,
+  ReservationType,
   WaitlistStatus,
 } from '@/api/types'
 import { formatPrice } from '@/utils/format'
@@ -22,6 +23,12 @@ export const waitlistStatusLabels: Record<WaitlistStatus, string> = {
   OFFER_EXPIRED: '기한 지남',
   SKIPPED_LIMIT: '한도로 건너뜀',
   CANCELLED: '대기 취소',
+}
+
+/** 홈 결제 필요 카드 묶음 제목 (docs/api-spec.md 6번 GET /api/me/reservations/active) */
+export const activeReservationTitles: Record<ReservationType, string> = {
+  NORMAL: '진행 중인 예약',
+  SUCCESSION: '대기했던 자리가 잡혔어요',
 }
 
 /** 무료 승계 예약. 결제 대신 수락만 하므로 "예약 확정"·"수락 기한"으로 안내한다 (docs/api-spec.md 6번) */
