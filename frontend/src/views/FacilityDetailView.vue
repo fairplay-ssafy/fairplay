@@ -15,6 +15,7 @@ import EmptyState from '@/components/common/EmptyState.vue'
 import NavHeader from '@/components/common/NavHeader.vue'
 import SlotCard from '@/components/common/SlotCard.vue'
 import FacilityInfoPanel from '@/components/facility/FacilityInfoPanel.vue'
+import FavoriteButton from '@/components/facility/FavoriteButton.vue'
 import SlotFullSheet from '@/components/facility/SlotFullSheet.vue'
 import { POLLING_INTERVAL_MS, usePolling } from '@/composables/usePolling'
 import { useWaitlistRegistration } from '@/composables/useWaitlistRegistration'
@@ -72,6 +73,11 @@ async function loadFacility(id: number): Promise<void> {
     if (request !== latestFacilityRequest) return
     facilityError.value = reason instanceof Error ? reason : new Error(String(reason))
   }
+}
+
+/** 즐겨찾기 요청이 성공하면 상세를 다시 조회하지 않고 값만 바꾼다 */
+function onFavoriteChange(favorite: boolean): void {
+  if (facility.value) facility.value = { ...facility.value, favorite }
 }
 
 // 다른 시설로 가면(같은 화면 재사용) 다시 조회한다
@@ -369,8 +375,17 @@ const todaySummary = computed(() => {
 </script>
 
 <template>
-  <!-- 오른쪽 즐겨찾기(☆)는 #43 -->
-  <NavHeader :title="facility?.name ?? ''" />
+  <NavHeader :title="facility?.name ?? ''">
+    <template v-if="facility" #right>
+      <FavoriteButton
+        :key="facility.facilityId"
+        :facility-id="facility.facilityId"
+        :favorite="facility.favorite"
+        :require-sign-in="requireSignIn"
+        @change="onFavoriteChange"
+      />
+    </template>
+  </NavHeader>
 
   <main v-if="facilityError" class="flex flex-1 items-center justify-center p-(--fp-space-20)">
     <p role="alert" class="type-body-s text-center break-keep text-(--fp-text-primary)">

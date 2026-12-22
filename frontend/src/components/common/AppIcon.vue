@@ -54,6 +54,14 @@ const icons = {
   },
   'chevron-right': { box: 18, stroke: 1.35, paths: ['M6.75 13.5L11.25 9L6.75 4.5'] },
   x: { box: 18, stroke: 1.35, paths: ['M13.5 4.5L4.5 13.5M4.5 4.5L13.5 13.5'] },
+  // Lucide `star` 원본 path (24 좌표계)
+  star: {
+    box: 24,
+    stroke: 1.8,
+    paths: [
+      'M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z',
+    ],
+  },
   // Lucide `send` 원본 path (24 좌표계)
   send: {
     box: 24,
@@ -69,7 +77,8 @@ export type IconName = keyof typeof icons
 </script>
 
 <script setup lang="ts">
-defineProps<{ name: IconName; size: number }>()
+/** filled: 선 안쪽도 같은 색으로 채운다 (켜진 즐겨찾기 별) */
+defineProps<{ name: IconName; size: number; filled?: boolean }>()
 </script>
 
 <template>
@@ -80,7 +89,7 @@ defineProps<{ name: IconName; size: number }>()
     :height="size"
     :viewBox="`0 0 ${icons[name].box} ${icons[name].box}`"
     :stroke-width="icons[name].stroke"
-    fill="none"
+    :fill="filled ? 'currentColor' : 'none'"
     stroke="currentColor"
     stroke-linecap="round"
     stroke-linejoin="round"
