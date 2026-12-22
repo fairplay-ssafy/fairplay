@@ -56,8 +56,14 @@ let idempotencyKey = ''
 // 가장 최근 결제 요청의 번호. 다른 예약으로 옮기면 올려서 늦게 온 응답을 버린다
 let latestPayment = 0
 
-/** 다시 보내도 결과가 같은 409. 시트를 닫고 토스트 뒤 최신 상태를 다시 조회한다 */
-const CLOSING_CODES: ErrorCode[] = ['PAYMENT_EXPIRED', 'PAYMENT_IN_PROGRESS', 'INVALID_STATE']
+/** 다시 보내도 결과가 같은 오류(409, 403·404). 시트를 닫고 토스트 뒤 최신 상태를 다시 조회한다 */
+const CLOSING_CODES: ErrorCode[] = [
+  'PAYMENT_EXPIRED',
+  'PAYMENT_IN_PROGRESS',
+  'INVALID_STATE',
+  'FORBIDDEN',
+  'NOT_FOUND',
+]
 
 // 같은 화면에서 예약 번호만 바뀌어도(/pay/1 → /pay/2) 결제 상태를 비우고 다시 조회한다
 watch(reservationId, () => {
@@ -145,7 +151,7 @@ async function pay(scenario: PaymentScenario): Promise<void> {
         <p class="type-display-timer mt-(--fp-space-8) text-(--fp-text-primary)" aria-hidden="true">
           <span class="tabular-nums">{{ remainingLabel }}</span>
         </p>
-        <p class="type-caption mt-(--fp-space-4) text-(--fp-text-secondary)">
+        <p class="type-caption mt-(--fp-space-8) text-(--fp-text-secondary)">
           이 시간 안에 결제하면 확정돼요
         </p>
       </section>

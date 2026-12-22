@@ -69,7 +69,7 @@ watch(open, (isOpen) => {
           class="peer sr-only"
         />
         <span class="radio" aria-hidden="true"></span>
-        <span class="flex min-w-0 flex-col">
+        <span class="flex min-w-0 flex-col gap-(--fp-space-2)">
           <span class="type-body-m-strong text-(--fp-text-primary)">{{ option.label }}</span>
           <span class="type-caption text-(--fp-text-secondary)">{{ option.description }}</span>
         </span>
@@ -99,7 +99,7 @@ watch(open, (isOpen) => {
   min-height: 76px;
   padding: var(--fp-space-12) var(--fp-space-16);
   border: 1px solid var(--fp-border-default);
-  border-radius: var(--fp-radius-lg);
+  border-radius: var(--fp-radius-md);
   background: var(--fp-bg-default);
   word-break: keep-all;
   cursor: pointer;
