@@ -9,12 +9,14 @@ import AppIcon from './AppIcon.vue'
 
 /**
  * 시설 검색 결과 카드 (Figma FacilityCard). 카드 전체가 링크다.
- * Meta는 구·종목·거리다 (Design의 동은 API에 없어 구를 쓴다). otherDate: 오늘이 아닌 날짜의 요약
+ * Meta는 구·종목·거리다 (Design의 동은 API에 없어 구를 쓴다). otherDate: 오늘이 아닌 날짜의 요약.
+ * hideDistance: 위치를 보내지 않는 조회(홈 즐겨찾기)는 거리가 기본 좌표 기준이라 뺀다
  */
-const { item, to, otherDate } = defineProps<{
+const { item, to, otherDate, hideDistance } = defineProps<{
   item: FacilitySummary
   to: RouteLocationRaw
   otherDate?: boolean
+  hideDistance?: boolean
 }>()
 
 const toneClass: Record<FacilityAvailabilityTone, string> = {
@@ -25,7 +27,7 @@ const toneClass: Record<FacilityAvailabilityTone, string> = {
 
 const availability = computed(() => facilityAvailability(item, otherDate))
 const meta = computed(() =>
-  [item.areaName, item.sports.join(', '), formatDistance(item.distanceKm)]
+  [item.areaName, item.sports.join(', '), hideDistance ? '' : formatDistance(item.distanceKm)]
     .filter(Boolean)
     .join(' · '),
 )
