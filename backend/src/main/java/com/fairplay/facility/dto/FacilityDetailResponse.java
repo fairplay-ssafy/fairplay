@@ -7,7 +7,7 @@ import java.util.List;
 /**
  * 시설 상세 (docs/api-spec.md 4번 GET /api/facilities/{facilityId}). 필드 순서는 명세 예시와 같다.
  *
- * <p>값이 없을 수 있는 필드는 키를 두고 null로 내린다. distanceKm는 거리 계산(#34)에서 채우며 지금은 항상 null이다.
+ * <p>값이 없을 수 있는 필드는 키를 두고 null로 내린다. distanceKm는 상세 요청에 위치 파라미터가 없어 항상 null이다.
  * todayOpenTime·todayCloseTime·minPrice는 DB 오늘의 ACTIVE 공간 ACTIVE 슬롯 기준이고, 슬롯이 없으면 셋 다 null이다.
  *
  * @param todayOpenTime "HH:mm"

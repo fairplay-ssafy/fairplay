@@ -1,6 +1,7 @@
 package com.fairplay.facility;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -9,6 +10,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.fairplay.TestcontainersConfiguration;
 import com.fairplay.facility.dto.FacilityListResponse;
 import com.fairplay.facility.dto.FacilitySummaryResponse;
+import com.fairplay.facility.dto.SearchFacilitiesRequest;
+import com.fairplay.global.error.BusinessException;
+import com.fairplay.global.error.ErrorCode;
+import com.fairplay.global.error.InvalidInputData;
 import jakarta.servlet.http.Cookie;
 import java.time.LocalDate;
 import java.util.List;
@@ -45,6 +50,11 @@ class FacilitySearchIntegrationTest {
   private static final String TODAY_EVENING = "2030-06-15 18:00:00";
   private static final String TOMORROW_MORNING = "2030-06-16 08:00:00";
   private static final String EMAIL_PREFIX = "facility-search-";
+
+  /** application.yml의 fairplay.search 기본 좌표. */
+  private static final double DEFAULT_LAT = 37.5665;
+
+  private static final double DEFAULT_LNG = 126.9780;
 
   @Autowired FacilityService facilityService;
   @Autowired MockMvc mockMvc;
@@ -297,7 +307,7 @@ class FacilitySearchIntegrationTest {
   }
 
   @Test
-  @DisplayName("로그인 없이 GET /api/facilities를 부르면 200과 명세의 필드 9개를 준다")
+  @DisplayName("로그인 없이 GET /api/facilities를 부르면 200과 명세의 필드 10개를 준다")
   void allowsAnonymousRequest() throws Exception {
     Long facilityId = insertFacility("응봉공원 테니스장", "성동구");
     insertSpace(facilityId, 1, "테니스장");
@@ -308,10 +318,11 @@ class FacilitySearchIntegrationTest {
         .andExpect(jsonPath("$.code").value("OK"))
         .andExpect(jsonPath("$.data.count").value(1))
         .andExpect(jsonPath("$.data.items.length()").value(1))
-        .andExpect(jsonPath("$.data.items[0].length()").value(9))
+        .andExpect(jsonPath("$.data.items[0].length()").value(10))
         .andExpect(jsonPath("$.data.items[0].facilityId").value(facilityId))
         .andExpect(jsonPath("$.data.items[0].sports[0]").value("테니스장"))
         .andExpect(jsonPath("$.data.items[0].lat").value(37.5521))
+        .andExpect(jsonPath("$.data.items[0].distanceKm").isNumber())
         .andExpect(jsonPath("$.data.items[0].favorite").value(false));
   }
 
@@ -334,18 +345,234 @@ class FacilitySearchIntegrationTest {
         .andExpect(jsonPath("$.data.items[0].favorite").value(true));
   }
 
+  @Test
+  @DisplayName("시간대를 주면 시작 시각이 timeFrom 이상 timeTo 미만인 슬롯만 세고, 24:00까지 줄 수 있다")
+  void countsSlotsInTimeRange() {
+    Long facilityId = insertFacility("테스트 시설", "중구");
+    Long space = insertSpace(facilityId, 1, "테니스장");
+    insertSlot(space, "2030-06-16 18:59:00", 1, "ACTIVE");
+    insertSlot(space, "2030-06-16 19:00:00", 1, "ACTIVE");
+    insertSlot(space, "2030-06-16 21:59:00", 1, "ACTIVE");
+    insertSlot(space, "2030-06-16 22:00:00", 1, "ACTIVE");
+    insertSlot(space, "2030-06-16 23:59:00", 1, "ACTIVE");
+    insertSlot(space, "2030-06-17 00:00:00", 1, "ACTIVE"); // 다른 날
+
+    assertThat(availableInRange("19:00", "22:00")).isEqualTo(2);
+    assertThat(availableInRange("19:00", "24:00")).isEqualTo(4);
+    assertThat(availableInRange("22:00", null)).isEqualTo(2);
+    assertThat(availableInRange(null, "19:00")).isEqualTo(1);
+    assertThat(availableInRange("00:00", "24:00")).isEqualTo(5);
+    assertThat(availableInRange("", " ")).isEqualTo(5);
+  }
+
+  @Test
+  @DisplayName("시간대를 주면 대기 수도 그 시간대 슬롯만 합하고, available이 없으면 시설은 거르지 않는다")
+  void appliesTimeRangeToWaitingCount() {
+    Long facilityId = insertFacility("테스트 시설", "중구");
+    Long space = insertSpace(facilityId, 1, "테니스장");
+    Long afternoon = insertSlot(space, TODAY_LATER, 0, "ACTIVE");
+    insertWaitlist(afternoon, "WAITING");
+    Long evening = insertSlot(space, TODAY_EVENING, 0, "ACTIVE");
+    insertWaitlist(evening, "WAITING");
+    insertWaitlist(evening, "OFFERED");
+
+    FacilitySummaryResponse inRange = only(search(request().time("18:00", "20:00")));
+    FacilitySummaryResponse outOfRange = only(search(request().time("20:00", "24:00")));
+
+    assertThat(inRange.waitingCount()).isEqualTo(2);
+    assertThat(outOfRange.waitingCount()).isZero();
+    assertThat(outOfRange.availableSlotCount()).isZero();
+  }
+
+  @Test
+  @DisplayName("available=true면 고른 날짜·시간대·종목에 예약 가능한 슬롯이 있는 시설만 주고, q와도 함께 적용한다")
+  void combinesAvailableWithOtherFilters() {
+    Long evening = insertFacility("저녁 구장", "성동구");
+    Long eveningSpace = insertSpace(evening, 1, "테니스장");
+    insertSlot(eveningSpace, TODAY_EVENING, 1, "ACTIVE");
+    Long afternoon = insertFacility("오후 구장", "성동구");
+    insertSlot(insertSpace(afternoon, 1, "테니스장"), TODAY_LATER, 1, "ACTIVE");
+    Long full = insertFacility("마감 구장", "성동구");
+    insertSlot(insertSpace(full, 1, "테니스장"), TODAY_EVENING, 0, "ACTIVE");
+    Long futsal = insertFacility("풋살만 빈 구장", "성동구");
+    insertSlot(insertSpace(futsal, 1, "테니스장"), TODAY_EVENING, 0, "ACTIVE");
+    insertSlot(insertSpace(futsal, 2, "풋살장"), TODAY_EVENING, 1, "ACTIVE");
+    Long otherArea = insertFacility("중랑 구장", "중랑구");
+    insertSlot(insertSpace(otherArea, 1, "테니스장"), TODAY_EVENING, 1, "ACTIVE");
+    Long noSlot = insertFacility("슬롯 없는 구장", "성동구");
+    insertSpace(noSlot, 1, "테니스장");
+
+    assertThat(ids(search(request().available())))
+        .containsExactly(evening, afternoon, futsal, otherArea);
+    assertThat(
+            ids(
+                search(
+                    request()
+                        .q("성동")
+                        .sport("테니스장")
+                        .date(TODAY)
+                        .available()
+                        .time("18:00", "24:00")
+                        .radiusKm(10.0))))
+        .containsExactly(evening);
+    assertThat(ids(search(request().date(TOMORROW).available()))).isEmpty();
+  }
+
+  @Test
+  @DisplayName("좌표를 안 주면 기본 좌표, 주면 그 좌표에서 가까운 순으로 주고, 거리가 같으면 id 순이며 distanceKm는 소수 1자리다")
+  void sortsByDistance() {
+    Long far = insertFacilityAt("먼 구장", 37.6000, 127.1000);
+    Long near = insertFacilityAt("가까운 구장", DEFAULT_LAT, DEFAULT_LNG);
+    Long middle = insertFacilityAt("중간 구장", 37.5521, 127.0321);
+    Long sameAsMiddle = insertFacilityAt("같은 위치 구장", 37.5521, 127.0321);
+
+    FacilityListResponse byDefault = search(request());
+    FacilityListResponse byGiven = search(request().location(37.6000, 127.1000).sort("distance"));
+
+    assertThat(ids(byDefault)).containsExactly(near, middle, sameAsMiddle, far);
+    assertThat(byDefault.items().get(0).distanceKm()).isZero();
+    assertThat(byDefault.items().get(1).distanceKm())
+        .isEqualTo(roundedKm(meters(middle, DEFAULT_LAT, DEFAULT_LNG)));
+    assertThat(ids(byGiven)).containsExactly(far, middle, sameAsMiddle, near);
+    assertThat(byGiven.items().get(0).distanceKm()).isZero();
+    assertThat(byGiven.items().get(3).distanceKm())
+        .isEqualTo(roundedKm(meters(near, 37.6000, 127.1000)));
+  }
+
+  @Test
+  @DisplayName("radiusKm는 반올림하기 전 거리로 거르고, 좌표가 없으면 기본 좌표 기준이다")
+  void filtersByRadius() {
+    // 기본 좌표에서 위도로 0.0094도(약 1.045km). distanceKm는 1.0으로 반올림된다
+    Long facility = insertFacilityAt("경계 구장", DEFAULT_LAT + 0.0094, DEFAULT_LNG);
+    double km = meters(facility, DEFAULT_LAT, DEFAULT_LNG) / 1000;
+    assertThat(km).isBetween(1.0001, 1.0499);
+
+    assertThat(ids(search(request().radiusKm(1.0)))).isEmpty();
+    assertThat(ids(search(request().radiusKm(km - 0.000001)))).isEmpty();
+    assertThat(ids(search(request().radiusKm(km + 0.000001)))).containsExactly(facility);
+    assertThat(only(search(request().radiusKm(2.0))).distanceKm()).isEqualTo(1.0);
+    assertThat(ids(search(request().location(37.7, 127.2).radiusKm(2.0)))).isEmpty();
+  }
+
+  @Test
+  @DisplayName("좌표·반경·정렬·시간 값이 잘못되면 400 INVALID_INPUT이고 fields에 파라미터 이름을 준다")
+  void rejectsInvalidInput() {
+    assertInvalid(request().location(37.5, null), "lng");
+    assertInvalid(request().location(null, 127.0), "lat");
+    assertInvalid(request().location(90.1, 127.0), "lat");
+    assertInvalid(request().location(Double.NaN, 127.0), "lat");
+    assertInvalid(request().location(37.5, 180.1), "lng");
+    assertInvalid(request().location(37.5, -180.0), "lng");
+    assertInvalid(request().location(37.5, Double.POSITIVE_INFINITY), "lng");
+    assertInvalid(request().radiusKm(0.0), "radiusKm");
+    assertInvalid(request().radiusKm(-1.0), "radiusKm");
+    assertInvalid(request().radiusKm(Double.NaN), "radiusKm");
+    assertInvalid(request().radiusKm(Double.POSITIVE_INFINITY), "radiusKm");
+    assertInvalid(request().sort("name"), "sort");
+    assertInvalid(request().time("9:00", null), "timeFrom");
+    assertInvalid(request().time("24:00", null), "timeFrom");
+    assertInvalid(request().time(null, "24:01"), "timeTo");
+    assertInvalid(request().time(null, "19:60"), "timeTo");
+    assertInvalid(request().time("19:00", "19:00"), "timeTo");
+    assertInvalid(request().time("22:00", "02:00"), "timeTo");
+    assertInvalid(request().location(91.0, 181.0).sort("x"), "lat", "lng", "sort");
+  }
+
+  @Test
+  @DisplayName("GET /api/facilities에 필터를 함께 주면 조건에 맞는 시설만 거리와 함께 준다")
+  void appliesFiltersOverHttp() throws Exception {
+    Long facilityId = insertFacilityAt("응봉공원 테니스장", 37.5521, 127.0321);
+    Long other = insertFacilityAt("먼 구장", 37.7000, 127.2000);
+    jdbcTemplate.update(
+        "INSERT INTO slot (space_id, start_at, end_at, price, capacity, remaining) "
+            + "SELECT id, CURDATE() + INTERVAL 1 DAY + INTERVAL 19 HOUR, "
+            + "CURDATE() + INTERVAL 1 DAY + INTERVAL 21 HOUR, 6000, 1, 1 "
+            + "FROM space WHERE facility_id IN (?, ?)",
+        facilityId,
+        other);
+    String date =
+        jdbcTemplate
+            .queryForObject("SELECT CURDATE() + INTERVAL 1 DAY", LocalDate.class)
+            .toString();
+
+    mockMvc
+        .perform(
+            get("/api/facilities")
+                .param("date", date)
+                .param("available", "true")
+                .param("timeFrom", "19:00")
+                .param("timeTo", "24:00")
+                .param("lat", "37.5521")
+                .param("lng", "127.0321")
+                .param("radiusKm", "2")
+                .param("sort", "distance"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.count").value(1))
+        .andExpect(jsonPath("$.data.items[0].facilityId").value(facilityId))
+        .andExpect(jsonPath("$.data.items[0].distanceKm").value(0.0))
+        .andExpect(jsonPath("$.data.items[0].availableSlotCount").value(1));
+    mockMvc
+        .perform(get("/api/facilities").param("timeFrom", "19"))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+        .andExpect(jsonPath("$.data.fields[0].field").value("timeFrom"));
+  }
+
+  private int availableInRange(String timeFrom, String timeTo) {
+    return only(search(request().date(TOMORROW).time(timeFrom, timeTo))).availableSlotCount();
+  }
+
+  private void assertInvalid(Request request, String... fields) {
+    BusinessException exception =
+        catchThrowableOfType(BusinessException.class, () -> search(request));
+    assertThat(exception).isNotNull();
+    assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.INVALID_INPUT);
+    assertThat(((InvalidInputData) exception.getData()).fields())
+        .extracting(InvalidInputData.FieldMessage::field)
+        .containsExactly(fields);
+  }
+
+  private double meters(Long facilityId, double lat, double lng) {
+    return jdbcTemplate.queryForObject(
+        "SELECT ST_Distance_Sphere(POINT(lng, lat), POINT(?, ?)) FROM facility WHERE id = ?",
+        Double.class,
+        lng,
+        lat,
+        facilityId);
+  }
+
+  private static double roundedKm(double meters) {
+    return Math.round(meters / 100) / 10.0;
+  }
+
+  /** 테니스장 공간 하나를 가진 ACTIVE 시설. */
+  private Long insertFacilityAt(String name, double lat, double lng) {
+    Long facilityId = insertFacility(name, "중구");
+    jdbcTemplate.update("UPDATE facility SET lat = ?, lng = ? WHERE id = ?", lat, lng, facilityId);
+    insertSpace(facilityId, 1, "테니스장");
+    return facilityId;
+  }
+
+  private FacilityListResponse search(Long userId, String q, String sport, LocalDate date) {
+    return search(userId, request().q(q).sport(sport).date(date));
+  }
+
+  private FacilityListResponse search(Request request) {
+    return search(null, request);
+  }
+
   /**
    * DB 시각을 {@link #DB_NOW}로 고정하고 검색한다.
    *
    * <p>SET timestamp는 그 연결에만 적용되므로 트랜잭션으로 묶어 서비스가 같은 연결을 쓰게 한다. 연결은 풀로 돌아가므로 실패해도 되돌린다.
    */
-  private FacilityListResponse search(Long userId, String q, String sport, LocalDate date) {
+  private FacilityListResponse search(Long userId, Request request) {
     return transactionTemplate.execute(
         status -> {
           try {
             jdbcTemplate.update("SET timestamp = UNIX_TIMESTAMP(?)", DB_NOW);
             assertThat(isDbTime()).as("DB 시각 고정").isTrue();
-            FacilityListResponse response = facilityService.search(userId, q, sport, date);
+            FacilityListResponse response = facilityService.search(userId, request.build());
             assertThat(isDbTime()).as("조회 뒤에도 같은 연결").isTrue();
             return response;
           } finally {
@@ -465,5 +692,70 @@ class FacilitySearchIntegrationTest {
 
   private Long lastId(String table) {
     return jdbcTemplate.queryForObject("SELECT MAX(id) FROM " + table, Long.class);
+  }
+
+  private static Request request() {
+    return new Request();
+  }
+
+  /** 필요한 파라미터만 채워 SearchFacilitiesRequest를 만든다. */
+  private static final class Request {
+    private String q;
+    private String sport;
+    private LocalDate date;
+    private boolean available;
+    private String timeFrom;
+    private String timeTo;
+    private Double lat;
+    private Double lng;
+    private Double radiusKm;
+    private String sort;
+
+    Request q(String value) {
+      q = value;
+      return this;
+    }
+
+    Request sport(String value) {
+      sport = value;
+      return this;
+    }
+
+    Request date(LocalDate value) {
+      date = value;
+      return this;
+    }
+
+    Request available() {
+      available = true;
+      return this;
+    }
+
+    Request time(String from, String to) {
+      timeFrom = from;
+      timeTo = to;
+      return this;
+    }
+
+    Request location(Double latitude, Double longitude) {
+      lat = latitude;
+      lng = longitude;
+      return this;
+    }
+
+    Request radiusKm(Double value) {
+      radiusKm = value;
+      return this;
+    }
+
+    Request sort(String value) {
+      sort = value;
+      return this;
+    }
+
+    SearchFacilitiesRequest build() {
+      return new SearchFacilitiesRequest(
+          q, sport, date, available, timeFrom, timeTo, lat, lng, radiusKm, sort);
+    }
   }
 }

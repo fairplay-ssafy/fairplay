@@ -4,6 +4,7 @@ import com.fairplay.facility.dto.CancelPolicyResponse;
 import com.fairplay.facility.dto.FacilityDetailResponse;
 import com.fairplay.facility.dto.FacilityListResponse;
 import com.fairplay.facility.dto.FacilitySummaryResponse;
+import com.fairplay.facility.dto.SearchFacilitiesRequest;
 import com.fairplay.facility.dto.SlotListResponse;
 import com.fairplay.facility.dto.SlotResponse;
 import com.fairplay.facility.dto.SlotState;
@@ -12,8 +13,10 @@ import com.fairplay.global.error.BusinessException;
 import com.fairplay.global.error.ErrorCode;
 import com.fairplay.global.error.InvalidInputData;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,38 +31,78 @@ public class FacilityService {
   /** 슬롯 목록 날짜 칩 범위: 오늘 ~ +7일 (docs/api-spec.md 4번). */
   private static final int SLOT_DAYS_AHEAD = 7;
 
+  /** 검색 시간대 "HH:mm" (00:00 ~ 23:59). 자리 수가 고정이라 문자열 비교가 시각 비교와 같다. */
+  private static final Pattern TIME_OF_DAY = Pattern.compile("([01][0-9]|2[0-3]):[0-5][0-9]");
+
+  /** timeTo에만 쓸 수 있는 하루의 끝. */
+  private static final String END_OF_DAY = "24:00";
+
+  /** 검색 정렬. MVP는 거리순 하나다 (docs/api-spec.md 4번). */
+  private static final String SORT_DISTANCE = "distance";
+
   private final FacilitySearchReader facilitySearchReader;
   private final FacilityDetailReader facilityDetailReader;
   private final FacilitySlotReader facilitySlotReader;
   private final int cancelDeadlineMinutes;
+  private final double defaultLat;
+  private final double defaultLng;
 
   FacilityService(
       FacilitySearchReader facilitySearchReader,
       FacilityDetailReader facilityDetailReader,
       FacilitySlotReader facilitySlotReader,
-      @Value("${fairplay.cancel.deadline-minutes}") int cancelDeadlineMinutes) {
+      @Value("${fairplay.cancel.deadline-minutes}") int cancelDeadlineMinutes,
+      @Value("${fairplay.search.default-lat}") double defaultLat,
+      @Value("${fairplay.search.default-lng}") double defaultLng) {
     this.facilitySearchReader = facilitySearchReader;
     this.facilityDetailReader = facilityDetailReader;
     this.facilitySlotReader = facilitySlotReader;
     this.cancelDeadlineMinutes = cancelDeadlineMinutes;
+    this.defaultLat = defaultLat;
+    this.defaultLng = defaultLng;
   }
 
   /**
-   * 시설 이름·자치구·종목 검색과 고른 날짜의 빈자리·대기 요약. 정렬은 시설 id 순이다 (거리순은 #34).
+   * 시설 검색. 고른 날짜의 빈자리·대기 요약과 거리를 붙여 가까운 순(같으면 시설 id 순)으로 준다.
    *
-   * <p>두 문장을 한 읽기 트랜잭션에서 읽어, 요약과 종목 목록이 같은 시점의 값이다.
+   * <p>두 문장을 한 읽기 트랜잭션에서 읽어, 요약과 종목 목록이 같은 시점의 값이다. 좌표는 저장하지 않는다.
+   *
+   * <ul>
+   *   <li>q: 앞뒤 공백을 지우고 비면 조건 없음. 문자열 전체를 부분 일치로 찾는다 (%, _도 글자 그대로)
+   *   <li>sport: 앞뒤 공백을 지우고 비면 조건 없음. space.sport와 정확히 일치
+   *   <li>date: null이면 DB의 오늘
+   *   <li>timeFrom·timeTo: 시작 시각이 timeFrom 이상 timeTo 미만인 슬롯만 요약에 센다. 한쪽만 줘도 적용하고, 시설은 거르지
+   *       않는다
+   *   <li>available: true면 위 조건의 예약 가능한 슬롯이 있는 시설만
+   *   <li>lat·lng: 둘 다 없으면 기본 좌표. distanceKm와 radiusKm의 기준이다
+   *   <li>radiusKm: 반올림하기 전 거리가 이 값 이하인 시설만
+   * </ul>
    *
    * @param userId null이면 비로그인이고 favorite은 모두 false다
-   * @param q 앞뒤 공백을 지우고 비면 조건 없음. 문자열 전체를 부분 일치로 찾는다 (%, _도 글자 그대로)
-   * @param sport 앞뒤 공백을 지우고 비면 조건 없음. space.sport와 정확히 일치
-   * @param date null이면 DB의 오늘
+   * @throws BusinessException INVALID_INPUT(fields) — lat·lng 중 하나만 있거나 범위 밖, radiusKm가 0보다 큰 유한한
+   *     수가 아님, sort가 distance가 아님, 시간 형식이 HH:mm이 아님(24:00은 timeTo만), timeFrom >= timeTo
    */
   @Transactional(readOnly = true)
-  public FacilityListResponse search(Long userId, String q, String sport, LocalDate date) {
-    String keyword = blankToNull(q);
+  public FacilityListResponse search(Long userId, SearchFacilitiesRequest request) {
+    String timeFrom = blankToNull(request.timeFrom());
+    String timeTo = blankToNull(request.timeTo());
+    validateSearch(request, timeFrom, timeTo);
+    String keyword = blankToNull(request.q());
     String likePattern = keyword == null ? null : "%" + escapeLike(keyword) + "%";
+    boolean hasLocation = request.lat() != null;
     List<FacilitySearchReader.Row> rows =
-        facilitySearchReader.findSummaries(likePattern, blankToNull(sport), date, userId);
+        facilitySearchReader.findSummaries(
+            new FacilitySearchReader.Condition(
+                likePattern,
+                blankToNull(request.sport()),
+                request.date(),
+                request.available(),
+                timeFrom,
+                timeTo,
+                hasLocation ? request.lat() : defaultLat,
+                hasLocation ? request.lng() : defaultLng,
+                request.radiusKm(),
+                userId));
     Map<Long, List<String>> sports =
         facilitySearchReader.findSports(
             rows.stream().map(FacilitySearchReader.Row::facilityId).toList());
@@ -68,6 +111,53 @@ public class FacilityService {
             .map(row -> toResponse(row, sports.getOrDefault(row.facilityId(), List.of())))
             .toList();
     return new FacilityListResponse(items.size(), items);
+  }
+
+  private static void validateSearch(
+      SearchFacilitiesRequest request, String timeFrom, String timeTo) {
+    List<String> invalid = new ArrayList<>();
+    Double lat = request.lat();
+    Double lng = request.lng();
+    // NaN은 어떤 비교도 거짓이라 범위를 벗어난 것으로 걸린다. 경도 -180은 ST_Distance_Sphere가 받지 않는다
+    if (lat == null ? lng != null : !(lat >= -90 && lat <= 90)) {
+      invalid.add("lat");
+    }
+    if (lng == null ? lat != null : !(lng > -180 && lng <= 180)) {
+      invalid.add("lng");
+    }
+    Double radiusKm = request.radiusKm();
+    if (radiusKm != null && !(radiusKm > 0 && Double.isFinite(radiusKm))) {
+      invalid.add("radiusKm");
+    }
+    String sort = blankToNull(request.sort());
+    if (sort != null && !SORT_DISTANCE.equals(sort)) {
+      invalid.add("sort");
+    }
+    boolean validFrom = timeFrom == null || TIME_OF_DAY.matcher(timeFrom).matches();
+    boolean validTo =
+        timeTo == null || END_OF_DAY.equals(timeTo) || TIME_OF_DAY.matcher(timeTo).matches();
+    if (!validFrom) {
+      invalid.add("timeFrom");
+    }
+    if (!validTo
+        || (validFrom && timeFrom != null && timeTo != null && timeFrom.compareTo(timeTo) >= 0)) {
+      invalid.add("timeTo");
+    }
+    if (!invalid.isEmpty()) {
+      throw invalidInput(invalid);
+    }
+  }
+
+  private static BusinessException invalidInput(List<String> fields) {
+    return new BusinessException(
+        ErrorCode.INVALID_INPUT,
+        new InvalidInputData(
+            fields.stream()
+                .map(
+                    field ->
+                        new InvalidInputData.FieldMessage(
+                            field, ErrorCode.INVALID_INPUT.getMessage()))
+                .toList()));
   }
 
   /**
@@ -92,7 +182,7 @@ public class FacilityService {
         row.areaName() + " " + row.name(),
         row.lat(),
         row.lng(),
-        null, // 거리 계산은 #34
+        null, // 상세는 위치 파라미터가 없어 거리를 계산하지 않는다
         row.phone(),
         row.imagePath(),
         row.payType(),
@@ -129,12 +219,7 @@ public class FacilityService {
     LocalDate today = facilitySlotReader.findDbToday();
     LocalDate targetDate = date == null ? today : date;
     if (targetDate.isBefore(today) || targetDate.isAfter(today.plusDays(SLOT_DAYS_AHEAD))) {
-      throw new BusinessException(
-          ErrorCode.INVALID_INPUT,
-          new InvalidInputData(
-              List.of(
-                  new InvalidInputData.FieldMessage(
-                      "date", ErrorCode.INVALID_INPUT.getMessage()))));
+      throw invalidInput(List.of("date"));
     }
     List<SpaceResponse> spaces = facilityDetailReader.findSpaces(facilityId);
     Long targetSpaceId;
@@ -207,6 +292,7 @@ public class FacilityService {
         sports,
         row.lat(),
         row.lng(),
+        Math.round(row.distanceMeters() / 100) / 10.0, // km, 소수 1자리
         row.availableSlotCount(),
         row.waitingCount(),
         row.favorite());

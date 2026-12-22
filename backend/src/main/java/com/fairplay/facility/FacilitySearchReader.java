@@ -35,6 +35,10 @@ class FacilitySearchReader {
    *   <li>:q는 이스케이프한 {@code %검색어%}. 시설 이름·자치구·ACTIVE 공간 종목 중 하나에 맞으면 된다. :sport와는 AND다
    *   <li>favorite: 본인 ACTIVE 즐겨찾기. uk_favorite_user_facility 때문에 시설마다 많아야 1행이라 줄이 늘지 않는다.
    *       비로그인(:userId NULL)이면 맞는 행이 없어 false다
+   *   <li>:timeFrom·:timeTo: 시작 시각이 timeFrom 이상 timeTo 미만인 슬롯만 요약에 센다. 요약 서브쿼리 안에 있어 빈자리·대기 수에
+   *       함께 적용되고 시설은 거르지 않는다
+   *   <li>:available이 참이면 availableSlotCount가 0보다 큰 시설만
+   *   <li>distance_m: (:lng, :lat)에서의 거리(m). :radiusKm는 반올림하지 않은 거리와 비교한다. 정렬은 거리, 같으면 시설 id
    * </ul>
    *
    * <p>LIKE의 이스케이프 문자는 {@code \}다 (SQL 문자열 {@code '\\'}).
@@ -44,7 +48,8 @@ class FacilitySearchReader {
       SELECT f.id, f.name, f.area_name, f.lat, f.lng,
              COALESCE(summary.available_slot_count, 0) AS available_slot_count,
              COALESCE(summary.waiting_count, 0) AS waiting_count,
-             fv.id IS NOT NULL AS favorite
+             fv.id IS NOT NULL AS favorite,
+             ST_Distance_Sphere(POINT(f.lng, f.lat), POINT(:lng, :lat)) AS distance_m
       FROM facility f
       LEFT JOIN (
           SELECT sp.facility_id,
@@ -58,6 +63,8 @@ class FacilitySearchReader {
             AND s.start_at > NOW(6)
             AND sp.status = 'ACTIVE'
             AND (:sport IS NULL OR sp.sport = :sport)
+            AND (:timeFrom IS NULL OR TIME(s.start_at) >= CAST(:timeFrom AS TIME))
+            AND (:timeTo IS NULL OR TIME(s.start_at) < CAST(:timeTo AS TIME))
           GROUP BY sp.facility_id
       ) summary ON summary.facility_id = f.id
       LEFT JOIN favorite fv
@@ -72,7 +79,10 @@ class FacilitySearchReader {
              OR EXISTS (SELECT 1 FROM space b
                         WHERE b.facility_id = f.id AND b.status = 'ACTIVE'
                           AND b.sport LIKE :q ESCAPE '\\\\'))
-      ORDER BY f.id
+        AND (:available = FALSE OR summary.available_slot_count > 0)
+        AND (:radiusKm IS NULL
+             OR ST_Distance_Sphere(POINT(f.lng, f.lat), POINT(:lng, :lat)) / 1000 <= :radiusKm)
+      ORDER BY distance_m, f.id
       """;
 
   /** 시설마다 ACTIVE 공간의 종목. 같은 종목은 한 번, 순서는 그 종목의 가장 앞 공간 번호 순이다. */
@@ -91,19 +101,19 @@ class FacilitySearchReader {
     this.jdbcTemplate = jdbcTemplate;
   }
 
-  /**
-   * 조건은 null이면 쓰지 않는다. likePattern은 이미 이스케이프하고 %로 감싼 값이다.
-   *
-   * @param date null이면 DB의 오늘(CURDATE())
-   * @param userId null이면 비로그인
-   */
-  List<Row> findSummaries(String likePattern, String sport, LocalDate date, Long userId) {
+  List<Row> findSummaries(Condition condition) {
     MapSqlParameterSource params =
         new MapSqlParameterSource()
-            .addValue("q", likePattern, Types.VARCHAR)
-            .addValue("sport", sport, Types.VARCHAR)
-            .addValue("date", date, Types.DATE)
-            .addValue("userId", userId, Types.BIGINT);
+            .addValue("q", condition.likePattern(), Types.VARCHAR)
+            .addValue("sport", condition.sport(), Types.VARCHAR)
+            .addValue("date", condition.date(), Types.DATE)
+            .addValue("available", condition.available(), Types.BOOLEAN)
+            .addValue("timeFrom", condition.timeFrom(), Types.VARCHAR)
+            .addValue("timeTo", condition.timeTo(), Types.VARCHAR)
+            .addValue("lat", condition.lat(), Types.DOUBLE)
+            .addValue("lng", condition.lng(), Types.DOUBLE)
+            .addValue("radiusKm", condition.radiusKm(), Types.DOUBLE)
+            .addValue("userId", condition.userId(), Types.BIGINT);
     return jdbcTemplate.query(SELECT_SUMMARY_SQL, params, (rs, rowNum) -> toRow(rs));
   }
 
@@ -133,8 +143,30 @@ class FacilitySearchReader {
         rs.getBigDecimal("lng").doubleValue(),
         rs.getInt("available_slot_count"),
         rs.getInt("waiting_count"),
-        rs.getBoolean("favorite"));
+        rs.getBoolean("favorite"),
+        rs.getDouble("distance_m"));
   }
+
+  /**
+   * 검색 조건. available·lat·lng 말고는 null이면 쓰지 않는다.
+   *
+   * @param likePattern 이미 이스케이프하고 %로 감싼 값
+   * @param date null이면 DB의 오늘(CURDATE())
+   * @param timeFrom "HH:mm"
+   * @param timeTo "HH:mm" 또는 "24:00"
+   * @param userId null이면 비로그인
+   */
+  record Condition(
+      String likePattern,
+      String sport,
+      LocalDate date,
+      boolean available,
+      String timeFrom,
+      String timeTo,
+      double lat,
+      double lng,
+      Double radiusKm,
+      Long userId) {}
 
   record Row(
       Long facilityId,
@@ -144,5 +176,6 @@ class FacilitySearchReader {
       double lng,
       int availableSlotCount,
       int waitingCount,
-      boolean favorite) {}
+      boolean favorite,
+      double distanceMeters) {}
 }

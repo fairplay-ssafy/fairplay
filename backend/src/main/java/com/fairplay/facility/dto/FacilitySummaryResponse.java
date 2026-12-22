@@ -5,8 +5,8 @@ import java.util.List;
 /**
  * 시설 검색 항목 (docs/api-spec.md 4번).
  *
- * <p>availableSlotCount·waitingCount는 고른 날짜의 아직 시작하지 않은 슬롯 기준이다. distanceKm는 거리 계산(#34)에서
- * 추가한다.
+ * <p>availableSlotCount·waitingCount는 고른 날짜의 아직 시작하지 않은 슬롯 기준이고, 시간대를 주면 그 시간대
+ * 슬롯만 센다. distanceKm는 요청 좌표(없으면 기본 좌표)에서의 직선 거리를 km 소수 1자리로 반올림한 값이다.
  */
 public record FacilitySummaryResponse(
     Long facilityId,
@@ -15,6 +15,7 @@ public record FacilitySummaryResponse(
     List<String> sports,
     double lat,
     double lng,
+    double distanceKm,
     int availableSlotCount,
     int waitingCount,
     boolean favorite) {}
