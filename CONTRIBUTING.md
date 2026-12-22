@@ -14,7 +14,7 @@ cd backend && ./gradlew bootRun      # http://localhost:8080, Swagger: /swagger-
 cd frontend && npm ci && npm run dev # http://localhost:5173
 ```
 
-시연 데이터는 `demo` profile로 넣는다: `./gradlew bootRun --args='--spring.profiles.active=local,demo'` (`backend/`에서 실행). 시연 계정은 `minsu@demo.fairplay` 등이고, 비밀번호·공휴일은 `FAIRPLAY_DEMO_PASSWORD`·`FAIRPLAY_DEMO_HOLIDAYS`로 바꾼다.
+시연 데이터는 `demo` profile로 넣는다: `./gradlew bootRun --args='--spring.profiles.active=local,demo'` (`backend/`에서 실행). 시연 계정은 `minsu@demo.fairplay` 등이고, 비밀번호·공휴일은 `FAIRPLAY_DEMO_PASSWORD`·`FAIRPLAY_DEMO_HOLIDAYS`로 바꾼다. 시설 사진은 커밋하지 않으며 `cd frontend && npm run images:facility`로 받는다.
 
 DB 스키마는 앱이 뜰 때 Flyway가 만든다 (`backend/src/main/resources/db/migration`).
 

@@ -27,3 +27,6 @@ backend/bin/
 
 # logs
 *.log
+
+# 시설 사진은 재배포 권리를 확인하지 못해 커밋하지 않는다 (frontend에서 npm run images:facility로 받는다)
+frontend/public/images/facility/

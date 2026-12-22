@@ -32,6 +32,8 @@ cd frontend && npm ci && npm run dev
 cd backend && ./gradlew bootRun --args='--spring.profiles.active=local,demo'
 ```
 
+시설 사진은 저장소에 없다. 필요하면 한 번 받는다: `cd frontend && npm ci && npm run images:facility` (세로 3:4로 잘라 저장한다)
+
 자세한 내용은 [CONTRIBUTING.md](./CONTRIBUTING.md).
 
 ## 문서
