@@ -144,7 +144,7 @@ CREATE TABLE reservation (
     slot_id         BIGINT      NOT NULL,
     type            VARCHAR(20) NOT NULL,
     waitlist_id     BIGINT      NULL,                       -- SUCCESSION일 때 원래 대기
-    expires_at      DATETIME(6) NOT NULL,                   -- HOLD 결제 기한
+    expires_at      DATETIME(6) NULL,                       -- HELD 결제·무료 승계 수락 기한(필수). 무료 일반 즉시 확정은 NULL
     confirmed_at    DATETIME(6) NULL,
     closed_at       DATETIME(6) NULL,                       -- CANCELLED·EXPIRED 시각
     close_reason    VARCHAR(20) NULL,                       -- USER_CANCEL | TIMEOUT | ABANDONED

@@ -258,7 +258,7 @@ CSRF 토큰은 로그인·회원가입 전에 공개 `GET /api/time`으로 발�
 
 ## 5. 임시 예약 · 결제
 
-### POST /api/reservations — 선착순 임시 예약 (HOLD)
+### POST /api/reservations — 선착순 예약 (유료 HOLD · 무료 즉시 확정)
 
 ```json
 // 요청
@@ -275,6 +275,8 @@ CSRF 토큰은 로그인·회원가입 전에 공개 `GET /api/time`으로 발�
 ```
 
 - 한 트랜잭션: 사용자 행 잠금 → 같은 날 진행 중 예약 확인 → `slot.remaining` 조건부 차감 → 예약 생성 → 상태 이력
+- 서버가 `slot.price`로 무료 여부를 판정한다. 유료는 위 예시처럼 `HELD`, 무료(`price = 0`)는 결제 없이 `CONFIRMED`로 생성하고 `confirmed_at = NOW(6)`을 기록한다. 무료 응답은 같은 필드에서 `status: "CONFIRMED"`, `expiresAt: null`, `amount: 0`이며 payment 행은 만들지 않는다.
+- 무료 버튼 문구는 "예약 확정"이며 성공하면 확정 상세로 이동한다. 한도·정원·중복 요청 규칙은 유료와 동일하다.
 - 오류
   - 409 `SLOT_FULL` + `data: { "waitingCount": 3 }` → 바텀시트 "등록하면 4번"
   - 409 `DAILY_LIMIT_EXCEEDED` (같은 날 HELD·CONFIRMED 1건 이상)
@@ -294,7 +296,7 @@ CSRF 토큰은 로그인·회원가입 전에 공개 `GET /api/time`으로 발�
 | `DELAY` | 결과 대기 | 202 | `{ "paymentId": 43, "status": "PENDING", "reservationStatus": "HELD", "expiresAt": "..." }` |
 
 - 단계별 적용 범위: #47에서는 `APPROVE`·`FAIL`을 구현한다. #48 완료 전 `DELAY` 요청은 400 `INVALID_INPUT`으로 거절하며, 입력 오류의 `data.fields`에 `scenario`를 표시한다. #48에서 이 임시 제한을 제거하고 위 표의 `DELAY` 202 응답과 아래 지연 결제 처리를 구현한다.
-- 무료 시설(`price = 0`)은 버튼을 "예약 확정"으로 표시하고 결제 화면·결제 단계를 거치지 않고 확정 결과로 이동한다. 서버의 무료 예약 확정 계약과 결제 기록·기한 필드 처리는 #136에서 확정한다. 무료 예약에 테스트 결제 `APPROVE`·`FAIL` 시나리오를 적용하지 않는다.
+- 무료 예약에는 결제 API를 호출하지 않는다. 무료 예약에 결제를 요청하면 409 `INVALID_STATE`로 거절하고 payment 행을 남기지 않는다. 무료 일반 예약은 위 생성 API로 즉시 확정하고, 무료 승계 예약은 배정 뒤 10분 안에 아래 `/confirm` API로 수락한다.
 - 같은 `idempotencyKey`로 다시 오면 새 결제 시도를 만들지 않고 처음 결과를 같은 형태로 반환. 같은 키가 다른 예약에 쓰이면 400 `INVALID_INPUT`
 - 승인 판정: `UPDATE reservation SET status='CONFIRMED' WHERE id=? AND status='HELD' AND expires_at > NOW(6)`. 승계 예약이면 연결된 대기도 `ASSIGNED`
 - `DELAY`: `payment.pg_respond_at = 지금 + 지연 시간`으로 저장하고, 앱 안 지연 결제 처리기가 그 시각이 지나면 승인 처리. 예약이 이미 만료면 `REFUNDED`(사유 `LATE_APPROVAL`) + `REFUNDED` 알림
@@ -302,6 +304,27 @@ CSRF 토큰은 로그인·회원가입 전에 공개 `GET /api/time`으로 발�
   - 409 `PAYMENT_EXPIRED` + `data: { "type": "NORMAL" }` — 기한 지남. `type`이 `SUCCESSION`이면 승계 문구 (PAY-e / PAY-h)
   - 409 `PAYMENT_IN_PROGRESS` + `data: { "paymentId": 43 }` — 결과를 기다리는 결제가 이미 있음
   - 409 `INVALID_STATE` — 이미 확정·취소된 예약
+
+### POST /api/reservations/{reservationId}/confirm — 무료 승계 예약 수락
+
+- 인증 필수. 요청 본문 없음. 서버가 슬롯 가격 0원과 본인 소유의 `SUCCESSION` 예약인지 검사한다. 유료 예약과 일반 예약에는 사용할 수 없다.
+- DB `NOW(6)` 기준 `HELD AND expires_at > NOW(6)`이고 연결된 대기가 `OFFERED`일 때만 예약을 `CONFIRMED`(`confirmed_at = NOW(6)`), 대기를 `ASSIGNED`로 조건부 UPDATE한다. 두 상태 변경과 이력은 같은 트랜잭션에 반영한다. payment·환불 기록은 만들지 않으며 정원 카운터를 다시 차감하지 않는다.
+- 같은 무료 승계 예약의 수락이 이미 성공했고 현재 `CONFIRMED`라면 200으로 같은 예약을 반환한다. 중복 수락은 상태·이력을 추가하지 않는다. 수락·만료·포기 경합은 슬롯 → 대기 잠금 순서와 조건부 UPDATE로 한쪽만 반영한다.
+
+```json
+// 200 — 생성 API와 같은 예약 응답. expiresAt은 배정 당시 수락 기한을 기록으로 유지
+{
+  "reservationId": 9002,
+  "reservationNo": "FP-1205-0013",
+  "type": "SUCCESSION",
+  "status": "CONFIRMED",
+  "expiresAt": "2026-12-05T18:26:30+09:00",
+  "amount": 0
+}
+```
+
+- 오류: 비로그인 401 `UNAUTHORIZED`, 남의 예약 403 `FORBIDDEN`, 없는 예약 404 `NOT_FOUND`.
+- 409 `INVALID_STATE`: 유료·일반 예약, 기한 정각 이후의 미확정 예약, 만료·포기·취소 상태 또는 연결 대기가 수락 가능한 상태가 아님. 기한 비교는 Java 시각을 사용하지 않는다.
 
 ### GET /api/payments/{paymentId} — 결제 시도 상태
 
@@ -342,6 +365,7 @@ CSRF 토큰은 로그인·회원가입 전에 공개 `GET /api/time`으로 발�
 ```
 
 - 한 트랜잭션: 예약 `CANCELLED` → 승인된 결제 `REFUNDED`(사유 `RESERVATION_CANCELLED`) → `slot.pending_assignment + 1` → `ReservationCancelled` 이벤트를 Outbox에 저장
+- 무료 예약은 결제·환불 기록 없이 정상 취소하며 `refundAmount: 0`을 반환한다. 취소 마감, 예약 이력, 승계 보류, Outbox 처리는 동일하게 적용한다.
 - 취소자에게 가는 `HANDED_OVER` 알림은 여기서 만들지 않고, 이벤트를 소비해 대기자에게 실제로 배정했을 때 만듦 (`docs/events.md`)
 - `handOver`: 취소 시점에 WAITING 대기자가 있으면 `WAITLIST`(RESV-e "대기 1순위에게 넘어가요"), 없으면 `OPEN`(RESV-h). 실제 배정은 비동기라 "넘어갔어요"로 단정하지 않음
 - 오류: 409 `CANCEL_DEADLINE_PASSED` (이용 1시간 전부터), 409 `INVALID_STATE` (확정 상태가 아님)
@@ -370,6 +394,7 @@ CSRF 토큰은 로그인·회원가입 전에 공개 `GET /api/time`으로 발�
 ```
 
 - `upcoming`: HELD, 그리고 이용이 끝나지 않은 CONFIRMED(이용 중 포함). HELD를 먼저(남은 시간순), CONFIRMED를 이용 일시순으로. 화면에서 "결제가 필요해요" / "다가오는 예약"으로 묶음
+- 무료 승계 `HELD`는 "예약 확정이 필요해요"로 안내한다. 무료 일반 예약은 즉시 확정되므로 HELD 목록에 들어가지 않는다. 무료 취소에는 환불이 없으므로 "환불 완료" 대신 "취소 완료", 무료 승계 기한 만료는 "수락 기한 지남"으로 표시한다.
 - `past`: 이용이 끝난 CONFIRMED, CANCELLED, EXPIRED. 이용 일시 최신순. 월별 묶음은 프론트
 - 지난 탭 부가 문구용 필드: `closeReason`, `refunded`(boolean), `refundAmount` → "이용 완료" / "환불 완료" / "결제 기한 지남 · 환불 완료"
 
@@ -400,6 +425,7 @@ CSRF 토큰은 로그인·회원가입 전에 공개 `GET /api/time`으로 발�
 - 확정 상세(RESV-c), 결제 화면(PAY-a/g, `/pay/{reservationId}` 딥링크), 지난 알림 열기(NOTI-b)가 모두 이 API로 그림
 - 결제 화면 진입 시 `status`가 HELD가 아니면 결제 화면 대신 결과 화면: 승계 예약이 만료면 NOTI-b "이미 다음 대기자에게 넘어간 자리예요"
 - 승계 예약이면 `waitlist: { "waitlistId": 77, "status": "OFFERED" }`
+- `expiresAt`은 nullable이다. 무료 일반 예약은 null이며 무료 승계 HELD는 수락 기한이 있다. 승계 확정 뒤에는 기존 기한을 기록으로 유지하되 만료 판정은 HELD에만 적용한다. 무료 예약의 `latestPayment`는 null이다.
 
 ### GET /api/me/reservations/active — 홈 결제 필요 카드
 
@@ -410,6 +436,7 @@ CSRF 토큰은 로그인·회원가입 전에 공개 `GET /api/time`으로 발�
 ```
 
 - 10초 polling. `type`으로 카드 제목 분기 (NORMAL "진행 중인 예약" / SUCCESSION "대기했던 자리가 잡혔어요")
+- 무료 승계 HELD도 이 목록에 포함하며 "예약 확정" 버튼과 남은 수락 시간을 보여 준다. 결제 화면·테스트 결제창은 표시하지 않는다.
 
 ## 7. 대기
 
@@ -448,6 +475,8 @@ CSRF 토큰은 로그인·회원가입 전에 공개 `GET /api/time`으로 발�
 ```
 
 - OFFERED를 맨 위로, 그 아래 WAITING은 등록순. OFFERED가 있으면 화면 상단 배너 + [결제하러 가기]
+- 무료 승계는 동일한 `OFFERED`·`SUCCESSION HELD`로 배정하고 기한은 DB `NOW(6)`부터 10분이다. 배정만으로 확정하지 않는다. 버튼은 [예약 확정]이며 기한 안에 본인이 수락해야 `CONFIRMED`·`ASSIGNED`로 바뀐다. payment 행은 만들지 않는다.
+- 무료 승계 수락은 `status='HELD' AND expires_at > NOW(6)` 조건부 UPDATE로만 확정한다. 만료·포기와 수락이 경합해도 한쪽만 성공해야 하며 같은 트랜잭션에서 예약·대기 상태와 이력을 반영한다. 기한 정각부터는 수락할 수 없고 기존 만료·포기 흐름으로 다음 대기자에게 넘긴다.
 - 10초 polling. 순번은 조회 때 계산
 
 ## 8. 알림
@@ -472,6 +501,7 @@ CSRF 토큰은 로그인·회원가입 전에 공개 `GET /api/time`으로 발�
 
 - `type`: `OFFERED` / `OFFER_EXPIRED` / `HANDED_OVER` / `REFUNDED`. 대기 순번 변경 알림은 없음
 - 제목·본문은 알림을 만든 시점 문구를 저장한 값 그대로
+- 무료 승계 OFFERED 알림은 "10분 안에 예약을 확정하세요"로 안내한다. 무료 승계 OFFER_EXPIRED는 수락 기한 만료로 안내하며 결제·환불 문구를 사용하지 않는다. 알림 진입 시 예약 상세의 가격·상태·기한을 다시 조회해 무료 수락 또는 확정 결과를 보여 준다.
 - 오늘 / 이번 주 / 이전 묶음은 프론트. `unreadCount`는 헤더 종 배지에도 사용
 
 ### PATCH /api/notifications/{notificationId}/read · PATCH /api/me/notifications/read-all
@@ -580,7 +610,8 @@ CSRF 토큰은 로그인·회원가입 전에 공개 `GET /api/time`으로 발�
 
 - [x] 성공 응답 형식 → 성공·실패 모두 `ApiResponse<T> { code, message, data }`로 감싸고, 컨트롤러에서 `ApiResponse.ok(dto)`로 직접 생성 (2026-12-11 결정)
 - [ ] 결제 응답 지연 polling 주기 2초, `DELAY` 응답 202 — 5번 [제안]
-- [ ] 무료 시설(`price = 0`) — 결제 화면 없이 "예약 확정"으로 바로 확정 결과를 보여 준다 (2026-12-22 사용자 결정, #136). 서버의 확정 계약과 결제 기록·기한 필드 처리는 확정 필요.
+- [x] 무료 시설(`price = 0`) — 일반 예약은 결제 없이 즉시 확정하고 `expiresAt: null`. 무료 승계는 배정 뒤 10분 안에 "예약 확정"으로 수락해야 확정한다. 결제 기록은 만들지 않는다 (2026-12-22 사용자 결정, #136).
+- [x] 무료 승계 수락 — `POST /api/reservations/{reservationId}/confirm`, 본문 없이 본인이 기한 안에 수락. 기존 오류 코드와 예약 응답 사용 (2026-12-22 결정, #136).
 - [ ] 내 예약이 있는 슬롯에 대기 등록할 때 코드·문구 — 7번
 - [ ] `INVALID_STATE` 상황별 문구 (지금은 승계 만료 문구 하나뿐)
 - [ ] 위치 권한 거부 시 기본 좌표 (명세서 부록 E-3)

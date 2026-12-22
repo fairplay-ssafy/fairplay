@@ -27,11 +27,13 @@
 
 | 타입 | 발행 시점 (같은 트랜잭션) | 소비 결과 | 관련 요구사항 |
 | --- | --- | --- | --- |
-| `ReservationCancelled` | 확정 예약 취소: 예약 `CANCELLED` + 결제 `REFUNDED` + `slot.pending_assignment + 1` | 1순위 `WAITING` → `OFFERED`, `SUCCESSION` 타입 `HELD` 예약 생성, `pending_assignment - 1`, 배정받은 사람에게 `OFFERED`·취소한 사람에게 `HANDED_OVER` 알림. 대기자가 없으면 `remaining + 1` (WaitlistExhausted), `HANDED_OVER` 알림 없음 | 2-6 확정 예약 취소, 2-8 |
+| `ReservationCancelled` | 확정 예약 취소: 예약 `CANCELLED` + 유료 결제 `REFUNDED`(무료는 결제·환불 기록 없음) + `slot.pending_assignment + 1` | 1순위 `WAITING` → `OFFERED`, `SUCCESSION` 타입 `HELD` 예약 생성, `pending_assignment - 1`, 배정받은 사람에게 `OFFERED`·취소한 사람에게 `HANDED_OVER` 알림. 대기자가 없으면 `remaining + 1` (WaitlistExhausted), `HANDED_OVER` 알림 없음 | 2-6 확정 예약 취소, 2-8 |
 | `OfferExpired` | 승계 `HELD` 만료·배정 포기: 예약 `EXPIRED` + 대기 `OFFER_EXPIRED` + `slot.pending_assignment + 1` | 다음 `WAITING`에게 위와 같은 배정 (`HANDED_OVER` 알림은 없음). 없으면 `remaining + 1` | 2-5 만료 Scheduler, 2-8 |
 
 - `WaitlistExhausted`는 Kafka로 보내지 않는다. Consumer가 배정할 대기자가 없을 때 `status_history.reason = WAITLIST_EXHAUSTED`로 기록하고 슬롯을 개방한다.
 - 1순위가 같은 날 다른 활성 예약을 갖고 있으면 그 대기를 `SKIPPED_LIMIT`로 넘기고 다음 순번을 본다.
+- 무료 시설도 OFFERED·SUCCESSION HELD로 배정하고 수락 기한을 DB `NOW(6)`부터 10분으로 둔다. 배정 즉시 확정하지 않으며 본인이 "예약 확정"을 누르면 조건부 UPDATE로 CONFIRMED·ASSIGNED로 전이하고 이력을 함께 남긴다. payment 행은 만들지 않는다.
+- 무료 승계의 미수락 만료·포기는 기존 OfferExpired로 다음 순번에 넘긴다. 이벤트 타입·payload는 바꾸지 않는다. OFFERED 알림은 "10분 안에 예약을 확정하세요"로 안내한다.
 - 지연 결제 결과(`PaymentApproved`)를 이벤트로 보낼지는 정하지 않았다 (요구사항 부록 E-4). 정해지기 전까지 앱 내부 처리기로 다룬다.
 
 ## 메시지 형식
