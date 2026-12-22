@@ -5,7 +5,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 
 import com.fairplay.TestcontainersConfiguration;
+import com.fairplay.event.payload.OfferExpiredPayload;
 import com.fairplay.event.payload.ReservationCancelledPayload;
+import com.fairplay.reservation.ReservationExpiryService;
 import com.fairplay.reservation.ReservationService;
 import java.time.Duration;
 import java.time.LocalDateTime;
@@ -31,9 +33,10 @@ import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * 확정 취소(ReservationCancelled) → 대기 1순위 자동 배정 (#70, docs/events.md, docs/erd.md "1순위 찾기").
+ * 확정 취소(ReservationCancelled) → 대기 1순위 자동 배정 (#70)과 승계 만료(OfferExpired) → 다음 순번 배정 (#71). docs/events.md,
+ * docs/erd.md "1순위 찾기".
  *
- * <p>실제 취소({@link ReservationService#cancel})로 이벤트를 만든다. 한 테스트만 Kafka로 발행·소비까지 하고, 나머지는 같은 eventId로
+ * <p>실제 취소({@link ReservationService#cancel})와 실제 만료({@link ReservationExpiryService#expire})로 이벤트를 만든다. 한 테스트만 Kafka로 발행·소비까지 하고, 나머지는 같은 eventId로
  * {@link InboxService}를 직접 불러 처리 결과를 본다. 스케줄링은 꺼져 있어 직접 부르지 않으면 발행되지 않는다.
  *
  * <p>커밋·롤백 결과를 확인하므로 테스트 메서드에 @Transactional을 붙이지 않는다. 리스너가 도는 컨텍스트라 다른 테스트와 나눠 쓰지 않는다.
@@ -52,6 +55,7 @@ class SuccessionIntegrationTest {
       "TIMESTAMP(CURDATE()) + INTERVAL 2 DAY + INTERVAL 10 HOUR";
 
   @Autowired ReservationService reservationService;
+  @Autowired ReservationExpiryService reservationExpiryService;
   @Autowired InboxService inboxService;
   @Autowired OutboxPoller outboxPoller;
   @Autowired TransactionTemplate transactionTemplate;
@@ -374,6 +378,179 @@ class SuccessionIntegrationTest {
     assertThat(waitlistStatuses(first)).containsExactly("OFFERED");
   }
 
+  // --- 승계 만료(OfferExpired) → 다음 순번 (#71) ---
+
+  @Test
+  @DisplayName(
+      "1순위 승계 예약이 만료되면 Kafka로 소비해 5초 안에 2순위만 OFFERED, 새 승계 HELD 1건, 승계 대기 자리 0이 되고 HANDED_OVER는 없다")
+  void assignsNextAfterOfferExpiredThroughKafkaWithinFiveSeconds() {
+    awaitStableAssignment();
+    Long slotId = insertSlot(DAY_AFTER_10, 6000, 0, 0);
+    Long firstUserId = insertUser();
+    ExpiredSuccession expired = insertExpiredSuccession(firstUserId, slotId);
+    Long secondUserId = insertUser();
+    Long second = insertWaitlist(secondUserId, slotId, "WAITING", 20);
+    Long third = insertWaitlist(insertUser(), slotId, "WAITING", 10);
+
+    reservationExpiryService.expire(expired.reservationId());
+    UUID eventId = onlyOutboxEventId();
+    outboxPoller.publishPending();
+
+    await().atMost(Duration.ofSeconds(5)).until(() -> inboxCount(eventId) == 1);
+
+    assertThat(waitlistStatuses(expired.waitlistId(), second, third))
+        .containsExactly("OFFER_EXPIRED", "OFFERED", "WAITING");
+    Long successionId = heldSuccessionId(slotId);
+    assertSuccessionHeld(successionId, secondUserId, slotId, second);
+    assertThat(slotCounters(slotId)).containsExactly(0, 0);
+    assertThat(eventHistories(eventId))
+        .containsExactlyInAnyOrder(
+            List.of("RESERVATION", expired.reservationId(), "HELD", "EXPIRED"),
+            List.of("WAITLIST", expired.waitlistId(), "OFFERED", "OFFER_EXPIRED"),
+            List.of("WAITLIST", second, "WAITING", "OFFERED"),
+            List.of("RESERVATION", successionId, "", "HELD"));
+    assertThat(notifications())
+        .containsExactlyInAnyOrder(
+            List.of(firstUserId, "OFFER_EXPIRED", expired.reservationId()),
+            List.of(secondUserId, "OFFERED", successionId));
+  }
+
+  @Test
+  @DisplayName("같은 OfferExpired를 두 번 처리하면 배정·알림·이력은 한 번만 남는다")
+  void processesSameOfferExpiredOnce() {
+    Long slotId = insertSlot(DAY_AFTER_10, 6000, 0, 0);
+    ExpiredSuccession expired = insertExpiredSuccession(insertUser(), slotId);
+    Long second = insertWaitlist(insertUser(), slotId, "WAITING", 20);
+    Long third = insertWaitlist(insertUser(), slotId, "WAITING", 10);
+    reservationExpiryService.expire(expired.reservationId());
+    UUID eventId = onlyOutboxEventId();
+
+    processExpired(eventId, slotId, expired);
+    processExpired(eventId, slotId, expired);
+
+    assertThat(inboxCount(eventId)).isEqualTo(1);
+    assertThat(waitlistStatuses(second, third)).containsExactly("OFFERED", "WAITING");
+    assertThat(
+            count("SELECT COUNT(*) FROM reservation WHERE type = 'SUCCESSION' AND status = 'HELD'"))
+        .isEqualTo(1);
+    assertThat(slotCounters(slotId)).containsExactly(0, 0);
+    assertThat(eventHistories(eventId)).hasSize(4);
+    assertThat(notifications()).hasSize(2);
+  }
+
+  @Test
+  @DisplayName("만료 뒤 2순위가 같은 날 진행 중 예약이 있으면 SKIPPED_LIMIT로 넘기고 3순위가 OFFERED다")
+  void skipsNextWithReservationOnSameDateAfterOfferExpired() {
+    Long slotId = insertSlot(DAY_AFTER_10, 6000, 0, 0);
+    ExpiredSuccession expired = insertExpiredSuccession(insertUser(), slotId);
+    Long secondUserId = insertUser();
+    insertConfirmed(secondUserId, insertSlot(DAY_AFTER_14, 6000, 0, 0));
+    Long second = insertWaitlist(secondUserId, slotId, "WAITING", 20);
+    Long thirdUserId = insertUser();
+    Long third = insertWaitlist(thirdUserId, slotId, "WAITING", 10);
+    reservationExpiryService.expire(expired.reservationId());
+    UUID eventId = onlyOutboxEventId();
+
+    processExpired(eventId, slotId, expired);
+
+    assertThat(waitlistStatuses(expired.waitlistId(), second, third))
+        .containsExactly("OFFER_EXPIRED", "SKIPPED_LIMIT", "OFFERED");
+    Long successionId = heldSuccessionId(slotId);
+    assertSuccessionHeld(successionId, thirdUserId, slotId, third);
+    assertThat(slotCounters(slotId)).containsExactly(0, 0);
+    assertThat(eventHistories(eventId))
+        .contains(
+            List.of("WAITLIST", second, "WAITING", "SKIPPED_LIMIT"),
+            List.of("WAITLIST", third, "WAITING", "OFFERED"));
+  }
+
+  @Test
+  @DisplayName("만료 뒤 대기자가 없으면 승계 대기 자리를 그대로 두고 OFFER_EXPIRED 알림만 남는다")
+  void keepsPendingWhenNoWaitingAfterOfferExpired() {
+    Long slotId = insertSlot(DAY_AFTER_10, 6000, 0, 0);
+    Long firstUserId = insertUser();
+    ExpiredSuccession expired = insertExpiredSuccession(firstUserId, slotId);
+    reservationExpiryService.expire(expired.reservationId());
+    UUID eventId = onlyOutboxEventId();
+
+    processExpired(eventId, slotId, expired);
+
+    assertThat(inboxCount(eventId)).isEqualTo(1);
+    // 일반 개방(#72) 전이라 자리는 승계 대기 자리로 남는다
+    assertThat(slotCounters(slotId)).containsExactly(0, 1);
+    assertThat(count("SELECT COUNT(*) FROM reservation WHERE status = 'HELD'")).isZero();
+    assertThat(eventHistories(eventId)).hasSize(2);
+    assertThat(notifications())
+        .containsExactly(List.of(firstUserId, "OFFER_EXPIRED", expired.reservationId()));
+  }
+
+  @Test
+  @DisplayName("2순위도 기한 안에 결제하지 않으면 다시 만료되어 3순위가 OFFERED다")
+  void chainsToThirdWhenSecondAlsoExpires() {
+    Long slotId = insertSlot(DAY_AFTER_10, 6000, 0, 0);
+    ExpiredSuccession expired = insertExpiredSuccession(insertUser(), slotId);
+    Long secondUserId = insertUser();
+    Long second = insertWaitlist(secondUserId, slotId, "WAITING", 20);
+    Long thirdUserId = insertUser();
+    Long third = insertWaitlist(thirdUserId, slotId, "WAITING", 10);
+    reservationExpiryService.expire(expired.reservationId());
+    processExpired(onlyOutboxEventId(), slotId, expired);
+    Long secondSuccessionId = heldSuccessionId(slotId);
+
+    jdbcTemplate.update(
+        "UPDATE reservation SET expires_at = NOW(6) - INTERVAL 1 SECOND WHERE id = ?",
+        secondSuccessionId);
+    reservationExpiryService.expire(secondSuccessionId);
+    UUID secondEventId = latestOfferExpiredEventId();
+    processExpired(secondEventId, slotId, new ExpiredSuccession(secondSuccessionId, second));
+
+    assertThat(waitlistStatuses(expired.waitlistId(), second, third))
+        .containsExactly("OFFER_EXPIRED", "OFFER_EXPIRED", "OFFERED");
+    assertSuccessionHeld(heldSuccessionId(slotId), thirdUserId, slotId, third);
+    assertThat(slotCounters(slotId)).containsExactly(0, 0);
+    assertThat(notifications())
+        .extracting(row -> row.get(1))
+        .containsExactly("OFFER_EXPIRED", "OFFERED", "OFFER_EXPIRED", "OFFERED");
+    assertThat(
+            count(
+                "SELECT COUNT(*) FROM notification WHERE user_id = ? AND type = 'OFFER_EXPIRED'",
+                secondUserId))
+        .isEqualTo(1);
+  }
+
+  @Test
+  @DisplayName("OfferExpired의 slotId·waitlistId가 만료된 예약과 다르거나 예약이 아직 HELD면 예외로 롤백해 inbox도 남지 않는다")
+  void rejectsOfferExpiredMismatch() {
+    Long slotId = insertSlot(DAY_AFTER_10, 6000, 0, 0);
+    ExpiredSuccession expired = insertExpiredSuccession(insertUser(), slotId);
+    Long second = insertWaitlist(insertUser(), slotId, "WAITING", 10);
+    Long otherSlotId = insertSlot(DAY_AFTER_14, 6000, 1, 0);
+    UUID early = UUID.randomUUID();
+
+    // 아직 만료 처리 전(HELD)인 예약을 가리키는 이벤트
+    assertThatThrownBy(() -> processExpired(early, slotId, expired))
+        .isInstanceOf(IllegalStateException.class);
+    assertThat(inboxCount(early)).isZero();
+
+    reservationExpiryService.expire(expired.reservationId());
+    UUID eventId = onlyOutboxEventId();
+    assertThatThrownBy(() -> processExpired(eventId, otherSlotId, expired))
+        .isInstanceOf(IllegalStateException.class);
+    assertThatThrownBy(
+            () ->
+                processExpired(
+                    eventId, slotId, new ExpiredSuccession(expired.reservationId(), second)))
+        .isInstanceOf(IllegalStateException.class);
+
+    assertThat(inboxCount(eventId)).isZero();
+    assertThat(waitlistStatuses(second)).containsExactly("WAITING");
+    assertThat(slotCounters(slotId)).containsExactly(0, 1);
+
+    // 정상 값으로 다시 처리해 ④(처리되지 않은 이벤트)도 남기지 않는다
+    processExpired(eventId, slotId, expired);
+    assertThat(waitlistStatuses(second)).containsExactly("OFFERED");
+  }
+
   // --- 확인 ---
 
   private void assertSuccessionHeld(Long reservationId, Long userId, Long slotId, Long waitlistId) {
@@ -434,6 +611,14 @@ class SuccessionIntegrationTest {
             eventId, slotId, new ReservationCancelledPayload(cancelledReservationId)));
   }
 
+  private void processExpired(UUID eventId, Long slotId, ExpiredSuccession expired) {
+    inboxService.process(
+        new ReceivedEvent(
+            eventId,
+            slotId,
+            new OfferExpiredPayload(expired.reservationId(), expired.waitlistId())));
+  }
+
   /** 컨슈머 3개가 파티션을 1개씩 맡을 때까지 기다린다. 시작 직후의 리밸런스 시간이 5초 안에 들어가지 않게 한다. */
   private void awaitStableAssignment() {
     ConcurrentMessageListenerContainer<?, ?> container =
@@ -459,6 +644,20 @@ class SuccessionIntegrationTest {
   private Long onlySuccessionId(Long slotId) {
     return jdbcTemplate.queryForObject(
         "SELECT id FROM reservation WHERE slot_id = ? AND type = 'SUCCESSION'", Long.class, slotId);
+  }
+
+  private Long heldSuccessionId(Long slotId) {
+    return jdbcTemplate.queryForObject(
+        "SELECT id FROM reservation WHERE slot_id = ? AND type = 'SUCCESSION' AND status = 'HELD'",
+        Long.class,
+        slotId);
+  }
+
+  private UUID latestOfferExpiredEventId() {
+    return UUID.fromString(
+        jdbcTemplate.queryForObject(
+            "SELECT event_id FROM outbox WHERE event_type = 'OfferExpired' ORDER BY id DESC LIMIT 1",
+            String.class));
   }
 
   private List<String> waitlistStatuses(Long... ids) {
@@ -593,6 +792,29 @@ class SuccessionIntegrationTest {
         status,
         secondsAgo);
     return lastId("waitlist");
+  }
+
+  private record ExpiredSuccession(Long reservationId, Long waitlistId) {}
+
+  /**
+   * 이미 배정받았지만 결제 기한이 지난 승계 HELD. 대기는 가장 앞 순번(60초 전 등록)의 OFFERED다. 아직 만료 처리 전이라 슬롯의 승계 대기 자리는
+   * 그대로다.
+   */
+  private ExpiredSuccession insertExpiredSuccession(Long userId, Long slotId) {
+    jdbcTemplate.update(
+        "INSERT INTO waitlist (user_id, slot_id, status, offered_at, created_at) "
+            + "VALUES (?, ?, 'OFFERED', NOW(6) - INTERVAL 11 MINUTE, NOW(6) - INTERVAL 60 SECOND)",
+        userId,
+        slotId);
+    Long waitlistId = lastId("waitlist");
+    jdbcTemplate.update(
+        "INSERT INTO reservation (reservation_no, user_id, slot_id, type, waitlist_id, expires_at, status) "
+            + "VALUES (?, ?, ?, 'SUCCESSION', ?, NOW(6) - INTERVAL 1 SECOND, 'HELD')",
+        "FP-SUCC-%04d".formatted(++sequence),
+        userId,
+        slotId,
+        waitlistId);
+    return new ExpiredSuccession(lastId("reservation"), waitlistId);
   }
 
   /** 호출한 스레드의 트랜잭션과 다른 커넥션에서 커밋한다. */

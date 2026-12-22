@@ -93,4 +93,13 @@ public interface WaitlistRepository extends JpaRepository<Waitlist, Long> {
               + "WHERE id = :waitlistId AND status = 'WAITING'",
       nativeQuery = true)
   int skipLimitIfWaiting(@Param("waitlistId") Long waitlistId);
+
+  /** 승계 예약이 만료된 OFFERED 대기를 OFFER_EXPIRED로 끝낸다. 시각은 DB의 NOW(6)이다. 0이면 이미 OFFERED가 아니다. */
+  @Modifying(clearAutomatically = true)
+  @Query(
+      value =
+          "UPDATE waitlist SET status = 'OFFER_EXPIRED', closed_at = NOW(6) "
+              + "WHERE id = :waitlistId AND status = 'OFFERED'",
+      nativeQuery = true)
+  int expireOfferIfOffered(@Param("waitlistId") Long waitlistId);
 }

@@ -294,4 +294,86 @@ class PaymentServiceIntegrationTest {
     assertThat(count("notification")).isEqualTo(1);
     assertThat(count("status_history")).isEqualTo(3);
   }
+
+  @Autowired com.fairplay.reservation.ReservationExpiryService expiry;
+  @Autowired com.fairplay.waitlist.SuccessionService succession;
+
+  @Test
+  @DisplayName(
+      "1순위 승계가 만료되어 2순위가 배정되면 2순위 결제는 CONFIRMED·ASSIGNED, 1순위 결제는 PAYMENT_EXPIRED(SUCCESSION)다")
+  void paysNextAfterOfferExpired() {
+    // user가 1순위로 배정받았지만 결제 기한이 지났고, other가 2순위로 기다린다
+    jdbc.update(
+        "INSERT INTO waitlist(user_id,slot_id,status,offered_at,created_at) VALUES (?,?,'OFFERED',NOW(6)-INTERVAL 11 MINUTE,NOW(6)-INTERVAL 1 HOUR)",
+        user,
+        slot);
+    Long firstWaitlist = jdbc.queryForObject("SELECT id FROM waitlist", Long.class);
+    jdbc.update(
+        "UPDATE reservation SET type='SUCCESSION',waitlist_id=?,expires_at=NOW(6)-INTERVAL 1 SECOND",
+        firstWaitlist);
+    jdbc.update("INSERT INTO waitlist(user_id,slot_id,status) VALUES (?,?,'WAITING')", other, slot);
+    Long secondWaitlist =
+        jdbc.queryForObject("SELECT id FROM waitlist WHERE user_id=?", Long.class, other);
+
+    expiry.expire(reservation);
+    UUID eventId =
+        UUID.fromString(jdbc.queryForObject("SELECT event_id FROM outbox", String.class));
+    tx.executeWithoutResult(
+        s -> succession.assignAfterOfferExpired(eventId, slot, reservation, firstWaitlist));
+    assertSlotAndSuccessionConsistent();
+
+    Long next =
+        jdbc.queryForObject(
+            "SELECT id FROM reservation WHERE user_id=? AND type='SUCCESSION' AND status='HELD'",
+            Long.class,
+            other);
+    assertThat(service.pay(other, next, request("APPROVE")).status())
+        .isEqualTo(PaymentStatus.APPROVED);
+
+    assertThat(jdbc.queryForObject("SELECT status FROM reservation WHERE id=?", String.class, next))
+        .isEqualTo("CONFIRMED");
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT status FROM waitlist WHERE id=?", String.class, secondWaitlist))
+        .isEqualTo("ASSIGNED");
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT status FROM waitlist WHERE id=?", String.class, firstWaitlist))
+        .isEqualTo("OFFER_EXPIRED");
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT COUNT(*) FROM status_history WHERE target_type='WAITLIST' AND target_id=? AND from_status='OFFERED' AND to_status='ASSIGNED'",
+                Integer.class,
+                secondWaitlist))
+        .isEqualTo(1);
+    assertThat(jdbc.queryForObject("SELECT pending_assignment FROM slot", Integer.class)).isZero();
+
+    assertThatThrownBy(() -> service.pay(user, reservation, request("APPROVE")))
+        .isInstanceOfSatisfying(
+            BusinessException.class,
+            e -> {
+              assertThat(e.getErrorCode()).isEqualTo(ErrorCode.PAYMENT_EXPIRED);
+              assertThat(((PaymentService.ExpiredData) e.getData()).type())
+                  .isEqualTo(com.fairplay.reservation.domain.ReservationType.SUCCESSION);
+            });
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT COUNT(*) FROM payment WHERE reservation_id=?", Integer.class, reservation))
+        .isZero();
+    assertSlotAndSuccessionConsistent();
+  }
+
+  /** docs/erd.md 정합성 검사 쿼리 ①·③. */
+  void assertSlotAndSuccessionConsistent() {
+    assertThat(
+            jdbc.queryForList(
+                "SELECT s.id, s.capacity, s.remaining, s.pending_assignment, COUNT(r.id) AS active FROM slot s LEFT JOIN reservation r ON r.slot_id = s.id AND r.status IN ('HELD','CONFIRMED') GROUP BY s.id HAVING s.capacity <> s.remaining + s.pending_assignment + COUNT(r.id)"))
+        .as("① 슬롯 자리 수")
+        .isEmpty();
+    assertThat(
+            jdbc.queryForList(
+                "SELECT w.slot_id FROM waitlist w WHERE w.status = 'OFFERED' GROUP BY w.slot_id HAVING COUNT(*) <> (SELECT COUNT(*) FROM reservation r WHERE r.slot_id = w.slot_id AND r.type = 'SUCCESSION' AND r.status = 'HELD')"))
+        .as("③ 중복 승계")
+        .isEmpty();
+  }
 }

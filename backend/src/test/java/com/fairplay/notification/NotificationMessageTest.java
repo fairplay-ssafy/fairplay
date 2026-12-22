@@ -36,10 +36,21 @@ class NotificationMessageTest {
   }
 
   @Test
-  @DisplayName("OFFER_EXPIRED면 시설·일시를 안내한다")
+  @DisplayName("유료 슬롯의 OFFER_EXPIRED면 기존 제목으로 시설·일시를 안내한다")
   void offerExpired() {
     assertThat(NotificationMessage.offerExpired(TARGET))
         .isEqualTo(new NotificationMessage("기한이 지나 다음 대기자에게 넘어갔어요", "응봉공원 테니스장 · 12/4 (금) 20:00"));
+  }
+
+  @Test
+  @DisplayName("무료 슬롯의 OFFER_EXPIRED면 결제 대신 수락 기한 만료를 안내한다")
+  void offerExpiredFree() {
+    NotificationTarget free =
+        new NotificationTarget(1L, "응봉공원 테니스장", LocalDateTime.of(2026, 12, 4, 20, 0), 10, 0);
+
+    assertThat(NotificationMessage.offerExpired(free))
+        .isEqualTo(
+            new NotificationMessage("수락 기한이 지나 다음 대기자에게 넘어갔어요", "응봉공원 테니스장 · 12/4 (금) 20:00"));
   }
 
   @Test
