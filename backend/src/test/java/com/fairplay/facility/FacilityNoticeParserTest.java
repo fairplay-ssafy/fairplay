@@ -15,6 +15,37 @@ class FacilityNoticeParserTest {
   private final FacilityNoticeParser parser = new FacilityNoticeParser();
 
   @Test
+  @DisplayName("표의 비어 있는 평일 열이 주말 요금과 조명료의 위치를 바꾸지 않는다")
+  void preservesMissingTableCells() {
+    String table =
+        """
+        <table>
+          <tr><th>평일</th><th>주말</th><th>조명</th><th>기준</th></tr>
+          <tr><td>%s</td><td>8,000원</td><td>3,000원</td><td>1시간</td></tr>
+        </table>
+        """;
+    for (String missing : List.of("", "미정")) {
+      assertThat(parser.parse(List.of(table.formatted(missing)), false).get("fees"))
+          .isEqualTo(List.of(Map.of("label", "주말·공휴일 1시간", "amount", 8000)));
+    }
+  }
+
+  @Test
+  @DisplayName("서로 다른 표의 헤더를 재사용하거나 병합 셀의 열을 추측하지 않는다")
+  void omitsUnalignedTables() {
+    String text =
+        """
+        <table><tr><th>평일</th><th>주말</th><th>기준</th></tr></table>
+        <table><tr><td>2,000원</td><td>3,000원</td><td>1시간</td></tr></table>
+        <table>
+          <tr><th colspan="2">평일</th><th>주말</th><th>기준</th></tr>
+          <tr><td>2,000원</td><td>3,000원</td><td>1시간</td></tr>
+        </table>
+        """;
+    assertThat(parser.parse(List.of(text), false)).doesNotContainKey("fees");
+  }
+
+  @Test
   @DisplayName("응봉 원본에서 요일별 기본료와 초과 1시간 요금을 분리한다")
   void parsesEungbongNotice() throws IOException {
     assertThat(parser.parse(List.of(notice("S251121100349891778")), false).get("fees"))

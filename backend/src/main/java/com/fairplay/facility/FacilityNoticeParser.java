@@ -47,8 +47,13 @@ class FacilityNoticeParser {
       Pattern.compile("^(?:[•○*·-]\\s*)?(매월[^.!?]{1,100}(?:오픈|접수\\s*시작)[^.!?]{0,80})[.!]?$");
   private static final Pattern TABLE_CELL =
       Pattern.compile("(?is)<t[dh]\\b[^>]*>(.*?)</t[dh]\\s*>");
+  private static final Pattern TABLE = Pattern.compile("(?is)<table\\b[^>]*>(.*?)</table\\s*>");
+  private static final Pattern TABLE_ROW = Pattern.compile("(?is)<tr\\b[^>]*>(.*?)</tr\\s*>");
+  private static final Pattern TABLE_SPAN =
+      Pattern.compile("(?is)<t[dh]\\b[^>]*\\s(?:colspan|rowspan)\\s*=");
   private static final Pattern TAG = Pattern.compile("<[^>]*>");
-  private static final String TABLE_BOUNDARY = "\u001e";
+  private static final String TABLE_BOUNDARY = "\ue001";
+  private static final String CELL_BOUNDARY = "\ue000";
 
   Map<String, Object> parse(FacilityGroup facility) {
     var notices =
@@ -77,12 +82,8 @@ class FacilityNoticeParser {
           tableHeader = List.of();
           continue;
         }
-        var cells =
-            Arrays.stream(line.split("\\t"))
-                .map(String::strip)
-                .filter(cell -> !cell.isEmpty())
-                .toList();
-        if (cells.size() > 1) {
+        if (line.contains(CELL_BOUNDARY)) {
+          var cells = Arrays.stream(line.split(CELL_BOUNDARY, -1)).map(String::strip).toList();
           if (cells.stream().filter(cell -> dayType(cell) != null).count() >= 2
               && !AMOUNT.matcher(line).find()) {
             tableHeader = cells;
@@ -94,6 +95,7 @@ class FacilityNoticeParser {
           tableHeader = List.of();
           readFee(line, fees);
         }
+        line = line.replace(CELL_BOUNDARY, " ");
         readHours(line, hours);
         readSeasonalOperatingHours(line, notice.day(), hours);
         addText(notes, "feeNote", FEE_NOTE, line);
@@ -149,13 +151,10 @@ class FacilityNoticeParser {
   private static List<String> noticeLines(String html) {
     String content = html.replaceAll("(?is)<(script|style)\\b[^>]*>.*?</\\1>", "");
     String text =
-        TABLE_CELL
+        TABLE
             .matcher(content)
             .replaceAll(
-                cell ->
-                    java.util.regex.Matcher.quoteReplacement(
-                        TAG.matcher(cell.group(1)).replaceAll(" ").replaceAll("\\s+", " ") + "\t"))
-            .replaceAll("(?i)</?table\\b[^>]*>", "\n" + TABLE_BOUNDARY + "\n")
+                table -> java.util.regex.Matcher.quoteReplacement(tableLines(table.group(1))))
             .replaceAll("(?i)</?(?:p|div|br|li|tr|h[1-6])\\b[^>]*>", "\n");
     text = TAG.matcher(text).replaceAll(" ");
     return HtmlUtils.htmlUnescape(text)
@@ -166,18 +165,59 @@ class FacilityNoticeParser {
         .toList();
   }
 
+  private static String tableLines(String table) {
+    String boundary = "\n" + TABLE_BOUNDARY + "\n";
+    if (TABLE_SPAN.matcher(table).find()) {
+      return boundary;
+    }
+    var rows =
+        TABLE_ROW
+            .matcher(table)
+            .results()
+            .map(
+                row ->
+                    TABLE_CELL
+                        .matcher(row.group(1))
+                        .results()
+                        .map(
+                            cell ->
+                                TAG.matcher(cell.group(1)).replaceAll(" ").replaceAll("\\s+", " "))
+                        .collect(java.util.stream.Collectors.joining(CELL_BOUNDARY)))
+            .toList();
+    return boundary + String.join("\n", rows) + boundary;
+  }
+
   private static void readTableFees(
       List<String> header, List<String> cells, Map<String, Set<Integer>> fees) {
-    var rateHeaders = header.stream().filter(cell -> dayType(cell) != null).toList();
-    var rateCells = cells.stream().filter(cell -> AMOUNT.matcher(cell).matches()).toList();
-    var periods = cells.stream().filter(cell -> TABLE_UNIT.matcher(cell).matches()).toList();
-    if (rateHeaders.size() != rateCells.size() || periods.size() != 1) {
+    if (header.size() != cells.size()) {
       return;
     }
-    String period = periods.getFirst();
-    // A different fee column must not lend its duration or amount to a base rate.
-    for (int index = 0; index < rateHeaders.size(); index++) {
-      readFee(rateHeaders.get(index) + " " + rateCells.get(index) + " " + period, fees);
+    var periods = new LinkedHashSet<String>();
+    for (int index = 0; index < header.size(); index++) {
+      if (header.get(index).replaceAll("\\s+", "").matches("기준|단위|이용단위|이용시간|대관시간|비고")
+          && TABLE_UNIT.matcher(cells.get(index)).matches()) {
+        periods.add(cells.get(index));
+      }
+    }
+    if (periods.size() > 1) {
+      return;
+    }
+    for (int index = 0; index < header.size(); index++) {
+      String heading = header.get(index);
+      String amount = cells.get(index);
+      if (dayType(heading) == null || !AMOUNT.matcher(amount).matches()) {
+        continue;
+      }
+      var explicitUnit = UNIT.matcher(heading);
+      String period = periods.isEmpty() ? "" : periods.iterator().next();
+      if (explicitUnit.find()) {
+        var commonUnit = UNIT.matcher(period);
+        if (!commonUnit.find() || commonUnit.group(1).equals(explicitUnit.group(1))) {
+          readFee(heading + " " + amount, fees);
+        }
+      } else if (!period.isEmpty()) {
+        readFee(heading + " " + amount + " " + period, fees);
+      }
     }
   }
 
@@ -186,15 +226,29 @@ class FacilityNoticeParser {
     String[] blocks = text.replace("\r\n", "\n").replace('\r', '\n').split("\\n[ \\t]*\\n");
     for (int index = 0; index + 1 < blocks.length; index++) {
       List<String> header = indentedCells(blocks[index]);
-      if (header.contains("비 고")
-          && header.stream().anyMatch(cell -> cell.replace(" ", "").equals("요일"))) {
-        readTableFees(header, indentedCells(blocks[index + 1]), fees);
+      List<String> cells = indentedCells(blocks[index + 1]);
+      var normalized = header.stream().map(cell -> cell.replaceAll("\\s+", "")).toList();
+      // The 신도림 export splits its time and remarks cells into two lines each.
+      if (normalized.equals(List.of("구분", "요일", "시간", "평일주간", "주말/야간", "비고"))
+          && cells.size() == 8
+          && cells.get(2).matches(".*\\d:\\d{2}.*주간")
+          && cells.get(3).matches(".*\\d:\\d{2}.*야간")
+          && AMOUNT.matcher(cells.get(4)).matches()
+          && AMOUNT.matcher(cells.get(5)).matches()
+          && cells.get(6).equals("1코트")
+          && TABLE_UNIT.matcher(cells.get(7)).matches()) {
+        readFee(header.get(3) + " " + cells.get(4) + " " + cells.get(7), fees);
       }
     }
   }
 
   private static List<String> indentedCells(String block) {
-    return block.lines().filter(line -> line.startsWith("\t\t")).map(String::strip).toList();
+    return block
+        .lines()
+        .filter(line -> line.startsWith("\t\t"))
+        .map(String::strip)
+        .dropWhile(String::isEmpty)
+        .toList();
   }
 
   private static void readFee(String line, Map<String, Set<Integer>> fees) {
