@@ -37,10 +37,10 @@ const groups = computed(() =>
 </script>
 
 <template>
-  <!-- Design: 검색창 아래 16, 카드 아래 종목 칩까지 16. 칩 줄의 mt 12에 mb 4를 더해 16을 맞춘다 -->
+  <!-- Design: 검색창 아래 16, 카드 아래 종목 칩까지 16. 칩 줄의 mt 12와 칩 누르는 영역 위 여백 4로 16이 된다 -->
   <div
     v-if="groups.length > 0"
-    class="mx-(--fp-space-20) mt-(--fp-space-16) mb-(--fp-space-4) flex flex-col gap-(--fp-space-16)"
+    class="mx-(--fp-space-20) mt-(--fp-space-16) flex flex-col gap-(--fp-space-16)"
   >
     <section
       v-for="group in groups"
