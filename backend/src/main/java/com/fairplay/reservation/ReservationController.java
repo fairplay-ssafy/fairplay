@@ -3,6 +3,7 @@ package com.fairplay.reservation;
 import com.fairplay.global.error.BusinessException;
 import com.fairplay.global.error.ErrorCode;
 import com.fairplay.global.response.ApiResponse;
+import com.fairplay.reservation.dto.AbandonReservationResponse;
 import com.fairplay.reservation.dto.CancelReservationResponse;
 import com.fairplay.reservation.dto.CreateReservationRequest;
 import com.fairplay.reservation.dto.HoldResult;
@@ -38,6 +39,18 @@ public class ReservationController {
     HoldResult result = reservationService.hold(user.userId(), request.slotId());
     HttpStatus status = result.created() ? HttpStatus.CREATED : HttpStatus.OK;
     return ResponseEntity.status(status).body(ApiResponse.ok(result.reservation()));
+  }
+
+  /**
+   * POST /api/reservations/{reservationId}/abandon — 임시 예약 포기·배정 포기 (docs/api-spec.md 5번). 본문이 없다.
+   */
+  @PostMapping("/{reservationId}/abandon")
+  public ApiResponse<AbandonReservationResponse> abandon(
+      @AuthenticationPrincipal LoginUser user, @PathVariable Long reservationId) {
+    if (user == null) {
+      throw new BusinessException(ErrorCode.UNAUTHORIZED);
+    }
+    return ApiResponse.ok(reservationService.abandon(user.userId(), reservationId));
   }
 
   /** POST /api/reservations/{reservationId}/cancel — 확정 예약 취소 + 모의 환불 (docs/api-spec.md 5번). 본문이 없다. */

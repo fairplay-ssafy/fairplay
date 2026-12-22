@@ -465,6 +465,39 @@ class SuccessionIntegrationTest {
   }
 
   @Test
+  @DisplayName("1순위가 승계 배정을 포기하면 그 OfferExpired로 2순위가 OFFERED이고 포기한 사람 알림·HANDED_OVER는 없다")
+  void assignsNextAfterAbandonedSuccession() {
+    Long slotId = insertSlot(DAY_AFTER_10, 6000, 0, 0);
+    Long firstUserId = insertUser();
+    ExpiredSuccession abandoned = insertExpiredSuccession(firstUserId, slotId);
+    // 포기는 기한 전에만 할 수 있다 (#45)
+    jdbcTemplate.update(
+        "UPDATE reservation SET expires_at = NOW(6) + INTERVAL 5 MINUTE WHERE id = ?",
+        abandoned.reservationId());
+    Long secondUserId = insertUser();
+    Long second = insertWaitlist(secondUserId, slotId, "WAITING", 20);
+    Long third = insertWaitlist(insertUser(), slotId, "WAITING", 10);
+
+    reservationService.abandon(firstUserId, abandoned.reservationId());
+    UUID eventId = onlyOutboxEventId();
+    processExpired(eventId, slotId, abandoned);
+
+    assertThat(inboxCount(eventId)).isEqualTo(1);
+    assertThat(waitlistStatuses(abandoned.waitlistId(), second, third))
+        .containsExactly("OFFER_EXPIRED", "OFFERED", "WAITING");
+    Long successionId = heldSuccessionId(slotId);
+    assertSuccessionHeld(successionId, secondUserId, slotId, second);
+    assertThat(slotCounters(slotId)).containsExactly(0, 0);
+    assertThat(eventHistories(eventId))
+        .containsExactlyInAnyOrder(
+            List.of("RESERVATION", abandoned.reservationId(), "HELD", "EXPIRED"),
+            List.of("WAITLIST", abandoned.waitlistId(), "OFFERED", "OFFER_EXPIRED"),
+            List.of("WAITLIST", second, "WAITING", "OFFERED"),
+            List.of("RESERVATION", successionId, "", "HELD"));
+    assertThat(notifications()).containsExactly(List.of(secondUserId, "OFFERED", successionId));
+  }
+
+  @Test
   @DisplayName("만료 뒤 대기자가 없으면 승계 대기 자리를 그대로 두고 OFFER_EXPIRED 알림만 남는다")
   void keepsPendingWhenNoWaitingAfterOfferExpired() {
     Long slotId = insertSlot(DAY_AFTER_10, 6000, 0, 0);
