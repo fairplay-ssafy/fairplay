@@ -2,7 +2,7 @@
 import { onUnmounted, ref } from 'vue'
 
 import { getServerTimeOffsetMs } from '@/api/client'
-import { ApiError, type ReservationStatus } from '@/api/types'
+import { ApiError, type Notification, type ReservationStatus } from '@/api/types'
 import AppButton from '@/components/common/AppButton.vue'
 import type { IconName } from '@/components/common/AppIcon.vue'
 import AppInput from '@/components/common/AppInput.vue'
@@ -10,6 +10,7 @@ import BottomSheet from '@/components/common/BottomSheet.vue'
 import ConfirmModal from '@/components/common/ConfirmModal.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import NavHeader from '@/components/common/NavHeader.vue'
+import NotificationItem from '@/components/common/NotificationItem.vue'
 import QueueBadge from '@/components/common/QueueBadge.vue'
 import StatusBadge from '@/components/common/StatusBadge.vue'
 import TimerChip from '@/components/common/TimerChip.vue'
@@ -21,6 +22,25 @@ const timerSamples = [582_000, 48_000, 0]
 const statuses: ReservationStatus[] = ['HELD', 'CONFIRMED', 'CANCELLED', 'EXPIRED']
 const variants = ['primary', 'secondary', 'ghost', 'danger'] as const
 const sizes = ['large', 'medium'] as const
+
+const notificationSamples = ref<Notification[]>(
+  (
+    [
+      ['OFFERED', '자리가 잡혀 있어요', ' · 10분 안에 결제하세요', false],
+      ['OFFER_EXPIRED', '기한이 지나 다음 대기자에게 넘어갔어요', '', false],
+      ['HANDED_OVER', '다음 대기자에게 넘어갔어요', '', true],
+      ['REFUNDED', '결제 기한이 지나 자동으로 환불했어요', ' · 6,000원', true],
+    ] as const
+  ).map(([type, title, detail, read], index) => ({
+    notificationId: index + 1,
+    type,
+    title,
+    body: `응봉공원 테니스장 · 12/5 (토) 20:00${detail}`,
+    reservationId: null,
+    read,
+    createdAt: '2026-12-05T18:16:30+09:00',
+  })),
+)
 
 function afterSeconds(seconds: number): string {
   return new Date(Date.now() + getServerTimeOffsetMs() + seconds * 1000).toISOString()
@@ -155,7 +175,7 @@ const emptyStates: { icon: IconName; title: string; description: string; action?
   {
     icon: 'bell',
     title: '아직 알림이 없어요',
-    description: '대기한 자리가 잡히거나 결제·환불 소식이 오면 여기서 알려 드려요.',
+    description: '대기한 자리가 잡히거나 결제·환불 결과가 나오면 여기서 알려 드려요',
   },
 ]
 
@@ -398,6 +418,16 @@ onUnmounted(() => {
           </AppButton>
         </template>
       </BottomSheet>
+    </section>
+
+    <section class="preview-section">
+      <h2 class="type-title-s">NotificationItem</h2>
+      <NotificationItem
+        v-for="item in notificationSamples"
+        :key="item.notificationId"
+        :item="item"
+        @read="item.read = true"
+      />
     </section>
 
     <section class="preview-section">
