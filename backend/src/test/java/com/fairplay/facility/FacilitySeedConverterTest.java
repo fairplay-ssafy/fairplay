@@ -176,7 +176,56 @@ class FacilitySeedConverterTest {
                   assertThat(space.sources())
                       .extracting(SourceService::id)
                       .contains("S261130085901193914", "S261130093317693434"));
+      assertSingleCourt(
+          result,
+          "동부도로사업소 테니스장",
+          "동부 도로사업소 테니스장 A코트",
+          "S261209113428581823",
+          "S261209113805666280",
+          "S261209114320063482");
+      assertSingleCourt(
+          result,
+          "남부도로사업소 테니스장",
+          "남부 도로사업소 테니스장 A코트",
+          "S261209114853898214",
+          "S261209115058182977",
+          "S261209115224554842");
+      assertSingleCourt(
+          result,
+          "잠원한강테니스장",
+          "잠원 한강공원 테니스장 1번 코트",
+          "S261124105201855709",
+          "S261124110049168369",
+          "S261124111545318126");
+      assertSingleCourt(
+          result, "동작구 테니스장", "동작테니스장 5번코트", "S261115210721787170", "S261115223234982019");
+      assertSingleCourt(
+          result, "월곡테니스장", "월곡테니스장 1번 코트", "S261118104552210588", "S261118105127025641");
+      assertSingleCourt(
+          result, "가좌테니스장", "가좌테니스장 B코트", "S261209111433556358", "S261209111926388896");
+
+      assertThat(result.held())
+          .filteredOn(
+              issue ->
+                  List.of("S251125135636225142", "S261124131506641572").contains(issue.serviceId()))
+          .hasSize(2)
+          .extracting(Issue::spaceName)
+          .containsOnly("중랑물재생센터 배드민턴장 3번코트");
     }
+  }
+
+  private static void assertSingleCourt(
+      FacilitySeedConverter.Conversion result, String facility, String court, String... ids) {
+    var expectedIds = List.of(ids);
+    assertThat(spacesAt(result, facility))
+        .filteredOn(
+            space -> space.sources().stream().anyMatch(row -> expectedIds.contains(row.id())))
+        .singleElement()
+        .satisfies(
+            space -> {
+              assertThat(space.name()).isEqualTo(court);
+              assertThat(space.sources()).extracting(SourceService::id).contains(ids);
+            });
   }
 
   private static List<SpaceGroup> spacesAt(
