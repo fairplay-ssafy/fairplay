@@ -9,6 +9,13 @@ import org.springframework.data.repository.query.Param;
 
 public interface WaitlistRepository extends JpaRepository<Waitlist, Long> {
 
+  @Modifying(clearAutomatically = true)
+  @Query(
+      value =
+          "UPDATE waitlist SET status = 'ASSIGNED', closed_at = NOW(6) WHERE id = :id AND user_id = :userId AND status = 'OFFERED'",
+      nativeQuery = true)
+  int assignIfOffered(@Param("id") Long id, @Param("userId") Long userId);
+
   /** 내 활성 대기(WAITING·OFFERED). 1인 한도 때문에 많아야 3건이다. 등록 검사에서는 사용자 행을 잠근 뒤에 부른다. */
   @Query("SELECT w FROM Waitlist w WHERE w.userId = :userId AND w.status IN (WAITING, OFFERED)")
   List<Waitlist> findActiveByUserId(@Param("userId") Long userId);

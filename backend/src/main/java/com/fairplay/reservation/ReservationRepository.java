@@ -8,6 +8,22 @@ import org.springframework.data.repository.query.Param;
 
 public interface ReservationRepository extends JpaRepository<Reservation, Long> {
 
+  @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+  @Query("SELECT r FROM Reservation r WHERE r.id = :id")
+  Optional<Reservation> findByIdForUpdate(@Param("id") Long id);
+
+  @org.springframework.data.jpa.repository.Modifying(clearAutomatically = true)
+  @Query(
+      value =
+          "UPDATE reservation SET status = 'CONFIRMED', confirmed_at = NOW(6) WHERE id = :id AND status = 'HELD' AND expires_at > NOW(6)",
+      nativeQuery = true)
+  int confirmIfHeld(@Param("id") Long id);
+
+  @Query(
+      value = "SELECT COUNT(*) FROM reservation WHERE id = :id AND expires_at > NOW(6)",
+      nativeQuery = true)
+  int countBeforeExpiry(@Param("id") Long id);
+
   /** 이 슬롯의 내 활성 예약. uk_reservation_active 때문에 많아야 1건이다. */
   @Query(
       "SELECT r FROM Reservation r "
