@@ -51,7 +51,7 @@ class DemoSeedIntegrationTest {
   @Autowired MockMvc mvc;
 
   @Test
-  @DisplayName("demo로 기동하면 오늘부터 8일치 2시간 슬롯이 정원 1로 적재된다")
+  @DisplayName("demo로 기동하면 오늘부터 8일치 2시간 슬롯이 정원 1(부하 테스트용 1개만 10)로 적재된다")
   void seedsSlotsForEightDays() {
     assertThat(count("SELECT COUNT(*) FROM slot")).isPositive();
     assertThat(
@@ -62,10 +62,12 @@ class DemoSeedIntegrationTest {
             count(
                 """
                 SELECT COUNT(*) FROM slot
-                WHERE capacity <> 1 OR remaining <> 1 OR pending_assignment <> 0
+                WHERE capacity NOT IN (1, 10) OR pending_assignment <> 0
                    OR TIMESTAMPDIFF(MINUTE, start_at, end_at) <> 120
                 """))
         .isZero();
+    assertThat(count("SELECT COUNT(*) FROM slot WHERE capacity = 10 AND remaining = 10"))
+        .isEqualTo(1);
   }
 
   @Test

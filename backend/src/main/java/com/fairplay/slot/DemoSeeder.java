@@ -29,6 +29,7 @@ public class DemoSeeder implements ApplicationRunner {
   private final FacilityDemoSlotSource slotSource;
   private final DemoUserSeeder userSeeder;
   private final DemoSlotSeeder slotSeeder;
+  private final DemoScenarioSeeder scenarioSeeder;
   private final String snapshotPath;
   private final String reviewPath;
   private final Set<LocalDate> holidays;
@@ -38,6 +39,7 @@ public class DemoSeeder implements ApplicationRunner {
       FacilityDemoSlotSource slotSource,
       DemoUserSeeder userSeeder,
       DemoSlotSeeder slotSeeder,
+      DemoScenarioSeeder scenarioSeeder,
       @Value("${fairplay.facility.seed.path:}") String snapshotPath,
       @Value("${fairplay.demo.fee-review-path:}") String reviewPath,
       @Value("${fairplay.demo.holidays:}") String holidays) {
@@ -45,6 +47,7 @@ public class DemoSeeder implements ApplicationRunner {
     this.slotSource = slotSource;
     this.userSeeder = userSeeder;
     this.slotSeeder = slotSeeder;
+    this.scenarioSeeder = scenarioSeeder;
     this.snapshotPath = snapshotPath;
     this.reviewPath = reviewPath;
     this.holidays =
@@ -67,6 +70,7 @@ public class DemoSeeder implements ApplicationRunner {
     }
     var schedules = slotSource.read(Path.of(snapshotPath));
     slotSeeder.seed(schedules, holidays);
+    scenarioSeeder.seed(holidays);
     log.info("demo seed complete spaces={}", schedules.size());
   }
 }
