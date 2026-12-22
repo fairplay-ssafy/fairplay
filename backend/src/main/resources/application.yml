@@ -81,5 +81,11 @@ fairplay:
   outbox:
     poll-interval: 1s
     batch-size: 100
+  llm: # 이용 규정 Q&A (POST /api/facilities/{facilityId}/rules/ask). 키가 비어 있어도 앱은 뜨고, 질문하면 500 INTERNAL_ERROR다
+    base-url: https://gms.ssafy.io/gmsapi/api.openai.com/v1
+    model: gpt-4.1-mini
+    api-key: ${GMS_KEY:} # 셸·IDE 환경 변수로 넣는다. 파일에 적지 않는다
+    timeout: 15s # 재시도하지 않는다
+    notice-max-chars: 20000 # 안내문은 앞에서부터 이 글자 수까지만 LLM에 보낸다 (docs/api-spec.md)
   event-log:
     props-max-bytes: 2048 # POST /api/events의 props를 직렬화한 UTF-8 크기 한도. 비로그인 공개 API라 둔다 (adr/78-event-props-size-limit.md)

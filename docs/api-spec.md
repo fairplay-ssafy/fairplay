@@ -563,7 +563,18 @@ CSRF 토큰은 로그인·회원가입 전에 공개 `GET /api/time`으로 발�
 { "answered": false, "answer": null, "sources": [], "phone": "02-000-0000" }
 ```
 
-- 근거 문서 = `facility.notice_text`(원본 안내문). 유사도 기준 미만이면 `answered: false`
+- 로그인 필요 (LLM 호출 비용 보호). 비로그인 401 `UNAUTHORIZED`
+- `question`은 앞뒤 공백을 뺀 1~200자. 위반 시 400 `INVALID_INPUT`
+- 없는 시설 404 `NOT_FOUND`
+- 근거 문서 = `facility.notice_text`(원본 안내문). 임베딩 검색 없이 안내문을 LLM에 그대로 전달 (20,000자를 넘으면 앞 20,000자)
+- `sources[].excerpt`는 원문에 있는 문장만 내림 (공백 차이는 무시하고 서버가 확인). 확인된 인용이 하나도 없으면 `answered: false`
+- 공백을 뺀 10자 미만의 인용은 근거로 쓰지 않음
+- `answer`의 금액(원)·비율(%) 숫자가 확인된 인용에 없으면 `answered: false` (쉼표와 만·천 단위는 값으로 비교, 시간은 확인하지 않음)
+- 질문이나 확인된 인용에 "취소" 또는 "환불"이 있으면 서버가 `answer` 끝에 앱 정책 문구(이용 시작 1시간 전까지 취소, 유료 예약 전액 환불(모의))를 붙임
+- `HIDDEN` 시설은 404 `NOT_FOUND`
+- 안내문이 없는 시설은 LLM을 호출하지 않고 `answered: false`
+- `phone`은 시설 전화번호가 없으면 `null`
+- LLM 호출 실패·시간 초과는 500 `INTERNAL_ERROR` (`answered: false`로 바꾸지 않음)
 
 ### POST /api/test/events/{eventId}/republish — 중복 수신 주입 (`test` profile) [제안]
 
