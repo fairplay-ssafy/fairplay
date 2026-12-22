@@ -39,7 +39,7 @@ const greeting = computed(() =>
     <!-- 결제 필요 카드 (#62) -->
 
     <!-- 한 줄 가로 스크롤. 누르는 영역은 44px, 보이는 칩은 36px -->
-    <nav aria-label="종목" class="mt-(--fp-space-12) overflow-x-auto">
+    <nav aria-label="종목" class="mt-(--fp-space-12) overflow-x-auto [scrollbar-width:none]">
       <ul class="flex w-max gap-(--fp-space-8) px-(--fp-space-20)">
         <li v-for="chip in SPORT_CHIPS" :key="chip.label">
           <RouterLink
