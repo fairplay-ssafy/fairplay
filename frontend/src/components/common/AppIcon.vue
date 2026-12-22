@@ -34,6 +34,14 @@ const icons = {
     ],
   },
   back: { box: 22, stroke: 1.65, paths: ['M13.75 16.5L8.25 11L13.75 5.5'] },
+  search: {
+    box: 18,
+    stroke: 1.35,
+    paths: [
+      'M13.5 8.25C13.5 11.1495 11.1495 13.5 8.25 13.5C5.35051 13.5 3 11.1495 3 8.25C3 5.35051 5.35051 3 8.25 3C11.1495 3 13.5 5.35051 13.5 8.25Z',
+      'M15 15L12 12',
+    ],
+  },
 }
 
 export type IconName = keyof typeof icons
