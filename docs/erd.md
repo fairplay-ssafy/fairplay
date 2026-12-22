@@ -60,7 +60,7 @@ erDiagram
 
 ```
 Reservation
-HELD ──결제 승인──▶ CONFIRMED ──취소──▶ CANCELLED (+ 결제 REFUNDED)
+HELD ──유료 결제 승인 / 무료 승계 수락──▶ CONFIRMED ──취소──▶ CANCELLED (+ 유료 결제 REFUNDED)
   └──기한 만료(TIMEOUT) / 포기(ABANDONED)──▶ EXPIRED
 
 Payment
@@ -70,7 +70,7 @@ REQUESTED ──승인──▶ APPROVED ──예약 취소──▶ REFUNDED
                                        └──▶ REFUNDED (예약이 이미 EXPIRED면, LATE_APPROVAL)
 
 Waitlist
-WAITING ──앞사람 취소 & 1순위──▶ OFFERED ──결제──▶ ASSIGNED
+WAITING ──앞사람 취소 & 1순위──▶ OFFERED ──유료 결제 / 무료 수락──▶ ASSIGNED
    │                                  └──기한 만료 / 포기──▶ OFFER_EXPIRED → 다음 순번 배정
    ├──1순위인데 같은 날 예약 있음──▶ SKIPPED_LIMIT
    └──사용자 취소──▶ CANCELLED
@@ -82,6 +82,9 @@ Slot 카운터 (상태값이 아니라 숫자로 관리)
 ```
 
 ## 꼭 지켜야 하는 식 (불변식)
+
+- 무료 일반 예약은 결제 없이 CONFIRMED로 생성하고 `expires_at = NULL`로 둔다. 모든 HELD는 결제 또는 무료 승계 수락 기한을 반드시 가진다.
+- 무료 승계는 OFFERED·SUCCESSION HELD로 배정하며 DB 시각 기준 10분 안에 본인이 수락해야 확정된다. 수락 후 기한은 기록으로 유지하고 만료 처리는 HELD만 대상으로 한다. 무료 예약의 payment 행은 생성하지 않는다.
 
 - **정원 = 남은 자리 + 승계 대기 자리 + 진행 중 예약(HELD·CONFIRMED) 수** — `capacity = remaining + pending_assignment + active`
 - 한 사람의 같은 날 진행 중 예약은 1건 이하
