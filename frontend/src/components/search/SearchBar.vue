@@ -10,6 +10,7 @@ import {
 
 import AppIcon from '@/components/common/AppIcon.vue'
 import { useGoBack } from '@/composables/useGoBack'
+import { useRecentSearches } from '@/composables/useRecentSearches'
 
 /**
  * 검색 화면 위쪽의 뒤로 버튼 + 검색창 (Figma Design SEARCH c·d).
@@ -27,6 +28,7 @@ const emit = defineEmits<{ resubmit: [] }>()
 const route = useRoute()
 const router = useRouter()
 const goBack = useGoBack('/')
+const { add: addRecentSearch } = useRecentSearches()
 
 const query = ref(initialValue)
 const input = useTemplateRef<HTMLInputElement>('input')
@@ -46,6 +48,7 @@ function submit(): void {
   const q = query.value.trim()
   if (!q) return
   input.value?.blur()
+  addRecentSearch(q)
   const next: LocationQuery = { ...route.query, q }
   delete next.sport
   void router.push({ name: 'search', query: next }).then((failure) => {

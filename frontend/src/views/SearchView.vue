@@ -9,6 +9,7 @@ import EmptyState from '@/components/common/EmptyState.vue'
 import FacilityCard from '@/components/common/FacilityCard.vue'
 import SearchBar from '@/components/search/SearchBar.vue'
 import SearchFilterChips from '@/components/search/SearchFilterChips.vue'
+import SearchStart from '@/components/search/SearchStart.vue'
 import { useGeolocation } from '@/composables/useGeolocation'
 import { firstQueryValue, toFilterParams, useSearchFilters } from '@/composables/useSearchFilters'
 import { SPORT_CHIPS } from '@/constants/sports'
@@ -17,12 +18,14 @@ const route = useRoute()
 
 const q = computed(() => firstQueryValue(route.query.q))
 const sport = computed(() => firstQueryValue(route.query.sport))
-const hasCondition = computed(() => Boolean(q.value || sport.value))
+/** 바로 찾기의 주변·빈자리 링크는 검색어 없이 sort만으로 결과를 연다. 정렬은 거리순 하나라 API에는 보내지 않는다 */
+const sort = computed(() => firstQueryValue(route.query.sort))
+const hasCondition = computed(() => Boolean(q.value || sport.value || sort.value))
 const { filters, today, dates, syncToday, updateFilters } = useSearchFilters()
 const { coordinates, requestLocation } = useGeolocation()
 /** 위치는 넣지 않는다. 좌표가 늦게 와도 보던 목록을 지우지 않고 다시 조회한다 */
 const conditionKey = computed(() =>
-  JSON.stringify([q.value, sport.value, toFilterParams(filters.value)]),
+  JSON.stringify([q.value, sport.value, sort.value, toFilterParams(filters.value)]),
 )
 
 /** 검색창과 빈 결과에 보여 줄 검색 조건. 검색어가 없으면 종목 칩 이름(없으면 원본 값) */
@@ -109,8 +112,8 @@ const isLoading = computed(() => hasCondition.value && !current.value && !curren
   />
 
   <main class="flex flex-1 flex-col bg-(--fp-bg-default)" :aria-busy="isLoading">
-    <!-- 쿼리 없는 /search는 검색 입력 화면이다. 최근 검색·바로 찾기는 #40 -->
-    <template v-if="!hasCondition" />
+    <!-- 검색 조건이 없는 /search는 검색 입력 화면이다 -->
+    <SearchStart v-if="!hasCondition" />
 
     <div v-else-if="currentError" class="flex flex-1 items-center justify-center p-(--fp-space-20)">
       <p role="alert" class="type-body-s text-center break-keep text-(--fp-text-primary)">
@@ -124,7 +127,7 @@ const isLoading = computed(() => hasCondition.value && !current.value && !curren
     >
       <EmptyState
         icon="search"
-        :title="`'${searchLabel}' 결과가 없어요`"
+        :title="searchLabel ? `'${searchLabel}' 결과가 없어요` : '결과가 없어요'"
         description="조건을 줄이거나 지역을 넓혀 보세요"
       >
         <AppButton
