@@ -5,6 +5,7 @@ import jakarta.persistence.LockModeType;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -23,4 +24,9 @@ public interface UserRepository extends JpaRepository<User, Long> {
   @Lock(LockModeType.PESSIMISTIC_WRITE)
   @Query("SELECT u FROM User u WHERE u.id = :userId")
   Optional<User> findByIdForUpdate(@Param("userId") Long userId);
+
+  /** 알림 수신 동의 한 컬럼만 바꾼다. 다른 컬럼(email, name, is_demo, status 등)은 건드리지 않는다. 바뀐 행 수를 돌려준다. */
+  @Modifying(clearAutomatically = true)
+  @Query("UPDATE User u SET u.notifyOptIn = :notifyOptIn WHERE u.id = :userId")
+  int updateNotifyOptIn(@Param("userId") Long userId, @Param("notifyOptIn") boolean notifyOptIn);
 }
