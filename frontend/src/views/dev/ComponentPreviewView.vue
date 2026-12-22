@@ -403,6 +403,32 @@ onUnmounted(() => {
         </AppButton>
       </div>
 
+      <h3 class="type-caption-strong">앱 밖 링크 (href) · 비활성</h3>
+      <div class="preview-row">
+        <AppButton
+          variant="secondary"
+          size="medium"
+          href="https://map.kakao.com/link/to/구립%20역삼%20풋살장,37.5,127.03"
+          target="_blank"
+          rel="noopener noreferrer"
+          data-testid="href"
+        >
+          길찾기<span class="sr-only">(새 창)</span>
+        </AppButton>
+        <AppButton variant="secondary" size="medium" href="tel:0200000000" data-testid="href-tel">
+          전화 02-000-0000
+        </AppButton>
+        <AppButton
+          variant="secondary"
+          size="medium"
+          href="tel:0200000000"
+          disabled
+          data-testid="href-disabled"
+        >
+          전화 02-000-0000
+        </AppButton>
+      </div>
+
       <h3 class="type-caption-strong">긴 글자</h3>
       <AppButton class="w-full">
         올림픽공원 실내 배드민턴장 3번 코트 대기 신청하고 순번 확인하기

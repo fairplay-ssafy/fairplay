@@ -4,6 +4,7 @@ import { RouterLink, type RouteLocationRaw } from 'vue-router'
 
 /**
  * to: 있으면 링크로 그린다. disabled·loading이면 이동하지 않게 비활성 button으로 바꾼다.
+ * href: 앱 밖 주소(지도, tel: 등)면 <a>로 그린다. target·rel 같은 속성은 쓰는 쪽이 붙인다. to와 함께 주지 않는다.
  * 폭은 쓰는 쪽이 class로 준다 (w-full, flex-1)
  */
 const {
@@ -13,6 +14,7 @@ const {
   disabled = false,
   loading = false,
   to,
+  href,
 } = defineProps<{
   variant?: 'primary' | 'secondary' | 'ghost' | 'danger'
   size?: 'large' | 'medium'
@@ -20,6 +22,7 @@ const {
   disabled?: boolean
   loading?: boolean
   to?: RouteLocationRaw
+  href?: string
 }>()
 
 const isInactive = computed(() => disabled || loading)
@@ -56,6 +59,14 @@ function blockWhileLoading(event: MouseEvent): void {
   <RouterLink v-if="to && !isInactive" :to="to" class="app-button" :class="[sizeClass, toneClass]">
     <slot />
   </RouterLink>
+  <a
+    v-else-if="href && !isInactive"
+    :href="href"
+    class="app-button"
+    :class="[sizeClass, toneClass]"
+  >
+    <slot />
+  </a>
   <!-- 로딩 중에 disabled를 걸면 키보드 포커스가 사라져서 aria-disabled로 알리고 클릭만 막는다 -->
   <button
     v-else
