@@ -4,12 +4,13 @@ import { useRoute, useRouter, type LocationQuery } from 'vue-router'
 
 import { getServerTimeOffsetMs } from '@/api/client'
 import { getFacility, getFacilitySlots } from '@/api/facility'
-import { ApiError, type FacilityDetailResponse } from '@/api/types'
+import { ApiError, type FacilityDetailResponse, type FacilitySlot } from '@/api/types'
 import EmptyState from '@/components/common/EmptyState.vue'
 import NavHeader from '@/components/common/NavHeader.vue'
 import SlotCard from '@/components/common/SlotCard.vue'
 import FacilityInfoPanel from '@/components/facility/FacilityInfoPanel.vue'
 import { POLLING_INTERVAL_MS, usePolling } from '@/composables/usePolling'
+import { useWaitlistRegistration } from '@/composables/useWaitlistRegistration'
 import { useAuthStore } from '@/stores/useAuthStore'
 import { addDays, formatDateChip, formatPrice, toSeoulDate } from '@/utils/format'
 
@@ -224,6 +225,8 @@ watch(slotError, (error) => {
   }
 })
 
+const { register: registerSlotWaitlist, isRegistering } = useWaitlistRegistration(refreshSlots)
+
 /** 비로그인이면 로그인 화면으로 보낸다. 로그인 뒤 이 화면(같은 탭·코트·날짜)으로 돌아온다 */
 function requireSignIn(): boolean {
   if (auth.status === 'signedIn') return true
@@ -236,9 +239,9 @@ function onReserve(): void {
   // 예약 요청과 마감 시트는 #46
 }
 
-function onWaitlist(): void {
+function onWaitlist(slot: FacilitySlot): void {
   if (!requireSignIn()) return
-  // 대기 등록은 #65
+  void registerSlotWaitlist(slot.slotId)
 }
 
 /** 목록 제목: `12/5 (금) · 테니스장1` */
@@ -429,7 +432,12 @@ const todaySummary = computed(() => {
           class="mt-(--fp-space-4) flex flex-col gap-(--fp-space-16) px-(--fp-space-20) pb-(--fp-space-20)"
         >
           <li v-for="slot in slots" :key="slot.slotId">
-            <SlotCard :item="slot" @reserve="onReserve" @waitlist="onWaitlist" />
+            <SlotCard
+              :item="slot"
+              :loading="isRegistering(slot.slotId)"
+              @reserve="onReserve"
+              @waitlist="onWaitlist"
+            />
           </li>
         </ul>
 
