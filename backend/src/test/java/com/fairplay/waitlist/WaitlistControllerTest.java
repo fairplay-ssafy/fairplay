@@ -198,6 +198,18 @@ class WaitlistControllerTest {
     verifyNoInteractions(myWaitlistService);
   }
 
+  @Test
+  @DisplayName("대기 id가 숫자가 아니면 500이 아니라 400 INVALID_INPUT과 파라미터 이름을 주고 취소를 시도하지 않는다")
+  void cancelRejectsNonNumericId() throws Exception {
+    mockMvc
+        .perform(delete("/api/waitlists/{waitlistId}", "abc").with(csrf()).with(login()))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+        .andExpect(jsonPath("$.data.fields[0].field").value("waitlistId"));
+
+    verifyNoInteractions(waitlistService);
+  }
+
   private static MockHttpServletRequestBuilder cancelRequest() {
     return delete("/api/waitlists/{waitlistId}", WAITLIST_ID).with(csrf());
   }

@@ -218,6 +218,25 @@ class ReservationControllerTest {
     verifyNoInteractions(reservationService);
   }
 
+  @Test
+  @DisplayName("예약 id가 숫자가 아니면 500이 아니라 400 INVALID_INPUT과 파라미터 이름을 주고 취소를 시도하지 않는다")
+  void cancelRejectsNonNumericId() throws Exception {
+    mockMvc
+        .perform(
+            post("/api/reservations/{reservationId}/cancel", "abc")
+                .with(
+                    org.springframework.security.test.web.servlet.request
+                        .SecurityMockMvcRequestPostProcessors.csrf())
+                .with(login()))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+        .andExpect(jsonPath("$.message").value(ErrorCode.INVALID_INPUT.getMessage()))
+        .andExpect(jsonPath("$.data.fields.length()").value(1))
+        .andExpect(jsonPath("$.data.fields[0].field").value("reservationId"));
+
+    verifyNoInteractions(reservationService);
+  }
+
   private static MockHttpServletRequestBuilder cancelRequest() {
     return post("/api/reservations/{reservationId}/cancel", RESERVATION_ID)
         .with(
