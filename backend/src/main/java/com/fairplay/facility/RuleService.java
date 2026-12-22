@@ -34,9 +34,9 @@ class RuleService {
     this.quoteVerifier = quoteVerifier;
     this.noticeMaxChars = noticeMaxChars;
     this.cancelPolicyNotice =
-        "앱에서 예약한 건은 이용 시작 "
+        "위 내용은 시설 안내문 기준이에요. 이 앱의 모의 예약에는 이용 시작 "
             + duration(cancelDeadlineMinutes)
-            + " 전까지 취소할 수 있고, 유료 예약은 전액 환불(모의)돼요.";
+            + " 전까지 취소할 수 있고, 유료 예약은 전액 환불(모의)되는 정책이 적용돼요.";
   }
 
   RuleAnswerResponse ask(Long facilityId, String question) {

@@ -21,7 +21,8 @@ import org.junit.jupiter.api.Test;
 class RuleServiceTest {
 
   private static final String NOTICE = "주차장은 2시간까지 무료입니다.\n우천 시 이용료의 50%를 환불합니다. 평일 요금 6,000원";
-  private static final String POLICY = "앱에서 예약한 건은 이용 시작 1시간 전까지 취소할 수 있고, 유료 예약은 전액 환불(모의)돼요.";
+  private static final String POLICY =
+      "위 내용은 시설 안내문 기준이에요. 이 앱의 모의 예약에는 이용 시작 1시간 전까지 취소할 수 있고, 유료 예약은 전액 환불(모의)되는 정책이 적용돼요.";
 
   private final RuleFacilityReader reader = mock(RuleFacilityReader.class);
   private final LlmClient llmClient = mock(LlmClient.class);
