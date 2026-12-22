@@ -16,6 +16,7 @@ import com.fairplay.facility.dto.CancelPolicyResponse;
 import com.fairplay.facility.dto.FacilityDetailResponse;
 import com.fairplay.facility.dto.FacilityListResponse;
 import com.fairplay.facility.dto.FacilitySummaryResponse;
+import com.fairplay.facility.dto.SearchFacilitiesRequest;
 import com.fairplay.facility.dto.SlotListResponse;
 import com.fairplay.facility.dto.SlotResponse;
 import com.fairplay.facility.dto.SlotState;
@@ -52,9 +53,9 @@ class FacilityControllerTest {
   @MockitoBean FacilityService facilityService;
 
   @Test
-  @DisplayName("검색하면 200과 count, 명세의 항목 필드 9개를 준다")
+  @DisplayName("검색하면 200과 count, 명세의 항목 필드 10개를 준다")
   void returnsItems() throws Exception {
-    given(facilityService.search(any(), any(), any(), any()))
+    given(facilityService.search(any(), any()))
         .willReturn(
             new FacilityListResponse(
                 1,
@@ -66,6 +67,7 @@ class FacilityControllerTest {
                         List.of("테니스장", "풋살장"),
                         37.5521,
                         127.0321,
+                        1.2,
                         3,
                         0,
                         true))));
@@ -77,7 +79,7 @@ class FacilityControllerTest {
         .andExpect(jsonPath("$.data.length()").value(2))
         .andExpect(jsonPath("$.data.count").value(1))
         .andExpect(jsonPath("$.data.items.length()").value(1))
-        .andExpect(jsonPath("$.data.items[0].length()").value(9))
+        .andExpect(jsonPath("$.data.items[0].length()").value(10))
         .andExpect(jsonPath("$.data.items[0].facilityId").value(12))
         .andExpect(jsonPath("$.data.items[0].name").value("응봉공원 테니스장"))
         .andExpect(jsonPath("$.data.items[0].areaName").value("성동구"))
@@ -85,16 +87,16 @@ class FacilityControllerTest {
         .andExpect(jsonPath("$.data.items[0].sports[1]").value("풋살장"))
         .andExpect(jsonPath("$.data.items[0].lat").value(37.5521))
         .andExpect(jsonPath("$.data.items[0].lng").value(127.0321))
+        .andExpect(jsonPath("$.data.items[0].distanceKm").value(1.2))
         .andExpect(jsonPath("$.data.items[0].availableSlotCount").value(3))
         .andExpect(jsonPath("$.data.items[0].waitingCount").value(0))
         .andExpect(jsonPath("$.data.items[0].favorite").value(true));
   }
 
   @Test
-  @DisplayName("로그인했으면 세션의 userId와 q·sport·date를 그대로 넘긴다")
+  @DisplayName("로그인했으면 세션의 userId와 검색 파라미터를 그대로 넘긴다")
   void passesParameters() throws Exception {
-    given(facilityService.search(any(), any(), any(), any()))
-        .willReturn(new FacilityListResponse(0, List.of()));
+    given(facilityService.search(any(), any())).willReturn(new FacilityListResponse(0, List.of()));
 
     mockMvc
         .perform(
@@ -102,23 +104,46 @@ class FacilityControllerTest {
                 .param("q", "성동")
                 .param("sport", "테니스장")
                 .param("date", "2026-12-24")
+                .param("available", "true")
+                .param("timeFrom", "19:00")
+                .param("timeTo", "24:00")
+                .param("lat", "37.5521")
+                .param("lng", "127.0321")
+                .param("radiusKm", "2")
+                .param("sort", "distance")
                 .with(login()))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.data.count").value(0))
         .andExpect(jsonPath("$.data.items.length()").value(0));
 
-    verify(facilityService).search(USER_ID, "성동", "테니스장", LocalDate.parse("2026-12-24"));
+    verify(facilityService)
+        .search(
+            USER_ID,
+            new SearchFacilitiesRequest(
+                "성동",
+                "테니스장",
+                LocalDate.parse("2026-12-24"),
+                true,
+                "19:00",
+                "24:00",
+                37.5521,
+                127.0321,
+                2.0,
+                "distance"));
   }
 
   @Test
-  @DisplayName("로그인하지 않았으면 401이 아니라 200이고 userId와 빠진 파라미터를 null로 넘긴다")
+  @DisplayName("로그인하지 않았으면 401이 아니라 200이고 userId와 빠진 파라미터를 null(available은 false)로 넘긴다")
   void allowsAnonymous() throws Exception {
-    given(facilityService.search(any(), any(), any(), any()))
-        .willReturn(new FacilityListResponse(0, List.of()));
+    given(facilityService.search(any(), any())).willReturn(new FacilityListResponse(0, List.of()));
 
     mockMvc.perform(get("/api/facilities")).andExpect(status().isOk());
 
-    verify(facilityService).search(null, null, null, null);
+    verify(facilityService)
+        .search(
+            null,
+            new SearchFacilitiesRequest(
+                null, null, null, false, null, null, null, null, null, null));
   }
 
   @Test
@@ -129,6 +154,20 @@ class FacilityControllerTest {
         .andExpect(status().isBadRequest())
         .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
         .andExpect(jsonPath("$.data.fields[0].field").value("date"));
+
+    verifyNoInteractions(facilityService);
+  }
+
+  @Test
+  @DisplayName("available이 참·거짓 값이 아니거나 좌표·반경이 숫자가 아니면 400 INVALID_INPUT과 파라미터 이름을 주고 검색하지 않는다")
+  void rejectsInvalidSearchParameterTypes() throws Exception {
+    for (String parameter : List.of("available", "lat", "lng", "radiusKm")) {
+      mockMvc
+          .perform(get("/api/facilities").param(parameter, "abc"))
+          .andExpect(status().isBadRequest())
+          .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+          .andExpect(jsonPath("$.data.fields[0].field").value(parameter));
+    }
 
     verifyNoInteractions(facilityService);
   }

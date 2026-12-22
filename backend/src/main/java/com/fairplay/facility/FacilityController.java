@@ -2,6 +2,7 @@ package com.fairplay.facility;
 
 import com.fairplay.facility.dto.FacilityDetailResponse;
 import com.fairplay.facility.dto.FacilityListResponse;
+import com.fairplay.facility.dto.SearchFacilitiesRequest;
 import com.fairplay.facility.dto.SlotListResponse;
 import com.fairplay.global.response.ApiResponse;
 import com.fairplay.user.LoginUser;
@@ -23,18 +24,27 @@ public class FacilityController {
   /**
    * GET /api/facilities — 시설 검색 (docs/api-spec.md 4번). 로그인 없이도 조회한다 (SecurityConfig permitAll).
    *
-   * <p>이 이슈는 q·sport·date만 받는다. 나머지 파라미터(available, 거리, 정렬 등)는 #34에서 추가하며 지금은 무시한다. date가
-   * yyyy-MM-dd가 아니면 400 INVALID_INPUT이다.
+   * <p>favorite 파라미터는 #35에서 추가하며 지금은 무시한다. date가 yyyy-MM-dd가 아니거나 available이 참·거짓 값이 아니거나
+   * lat·lng·radiusKm가 숫자가 아니면 400 INVALID_INPUT이다. 나머지 입력 검증은 {@link FacilityService#search}.
    */
   @GetMapping("/api/facilities")
   public ApiResponse<FacilityListResponse> search(
       @AuthenticationPrincipal LoginUser user,
       @RequestParam(required = false) String q,
       @RequestParam(required = false) String sport,
-      @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
-          LocalDate date) {
+      @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
+      @RequestParam(defaultValue = "false") boolean available,
+      @RequestParam(required = false) String timeFrom,
+      @RequestParam(required = false) String timeTo,
+      @RequestParam(required = false) Double lat,
+      @RequestParam(required = false) Double lng,
+      @RequestParam(required = false) Double radiusKm,
+      @RequestParam(required = false) String sort) {
     Long userId = user == null ? null : user.userId();
-    return ApiResponse.ok(facilityService.search(userId, q, sport, date));
+    SearchFacilitiesRequest request =
+        new SearchFacilitiesRequest(
+            q, sport, date, available, timeFrom, timeTo, lat, lng, radiusKm, sort);
+    return ApiResponse.ok(facilityService.search(userId, request));
   }
 
   /**
