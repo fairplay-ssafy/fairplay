@@ -1,0 +1,36 @@
+package com.fairplay.facility;
+
+import com.fairplay.facility.dto.FacilityListResponse;
+import com.fairplay.global.response.ApiResponse;
+import com.fairplay.user.LoginUser;
+import java.time.LocalDate;
+import lombok.RequiredArgsConstructor;
+import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+@RequiredArgsConstructor
+public class FacilityController {
+
+  private final FacilityService facilityService;
+
+  /**
+   * GET /api/facilities — 시설 검색 (docs/api-spec.md 4번). 로그인 없이도 조회한다 (SecurityConfig permitAll).
+   *
+   * <p>이 이슈는 q·sport·date만 받는다. 나머지 파라미터(available, 거리, 정렬 등)는 #34에서 추가하며 지금은 무시한다. date가
+   * yyyy-MM-dd가 아니면 400 INVALID_INPUT이다.
+   */
+  @GetMapping("/api/facilities")
+  public ApiResponse<FacilityListResponse> search(
+      @AuthenticationPrincipal LoginUser user,
+      @RequestParam(required = false) String q,
+      @RequestParam(required = false) String sport,
+      @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
+          LocalDate date) {
+    Long userId = user == null ? null : user.userId();
+    return ApiResponse.ok(facilityService.search(userId, q, sport, date));
+  }
+}
