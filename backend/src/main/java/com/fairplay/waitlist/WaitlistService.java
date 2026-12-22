@@ -18,7 +18,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 대기 등록.
+ * 대기 등록과 취소.
  *
  * <p>사용자·슬롯 행 잠금, 제한 검사, 대기 생성, 이력 저장이 한 트랜잭션에서 정해진 순서로 일어나야 한다. 순서를 한눈에 볼 수 있게
  * user·slot·reservation 도메인의 Service를 거치지 않고 여기서 Repository를 직접 부른다.
@@ -28,8 +28,8 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class WaitlistService {
 
-  /** 한 사람이 동시에 가질 수 있는 활성 대기 수. */
-  private static final int MAX_ACTIVE_WAITLISTS = 3;
+  /** 한 사람이 동시에 가질 수 있는 활성 대기 수. 내 대기 목록의 limit도 이 값이다. */
+  static final int MAX_ACTIVE_WAITLISTS = 3;
 
   private final UserRepository userRepository;
   private final SlotRepository slotRepository;
@@ -95,5 +95,40 @@ public class WaitlistService {
 
     log.info("waitlist registered waitlistId={} slotId={}", waitlist.getId(), slotId);
     return WaitlistResponse.of(waitlist, ahead);
+  }
+
+  /**
+   * 내 WAITING 대기를 취소한다. 없으면 404, 남의 대기면 상태와 상관없이 403, WAITING이 아니면 409다.
+   *
+   * <p>users·slot 행을 잠그지 않는다 (이유는 adr/64-waitlist-cancel-without-lock.md).
+   *
+   * <ul>
+   *   <li>대기 행 하나의 status·closed_at만 바꾼다. 슬롯 카운터를 바꾸지 않고(WAITING은 자리를 차지하지 않는다) FK 컬럼도 바꾸지 않아
+   *       대기 행 잠금 하나만 잡는다. 그래서 ADR 63의 잠금 순서 대상이 아니고 교착이 생기지 않는다.
+   *   <li>활성 대기 수를 줄이기만 하므로 users를 잠그지 않아도 3건 한도를 넘을 수 없다.
+   *   <li>상태는 읽은 값이 아니라 조건부 UPDATE가 최신 커밋 값으로 판정한다. 배정(#70)이 먼저 OFFERED로 바꾸면 0행이라 409다.
+   *   <li>user_id는 바뀌지 않으므로 먼저 읽은 값으로 404·403을 판정해도 정확하다.
+   * </ul>
+   */
+  @Transactional
+  public void cancel(Long userId, Long waitlistId) {
+    Waitlist waitlist =
+        waitlistRepository
+            .findById(waitlistId)
+            .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+    if (!waitlist.getUserId().equals(userId)) {
+      throw new BusinessException(ErrorCode.FORBIDDEN);
+    }
+    if (waitlistRepository.cancelIfWaiting(waitlistId, userId) == 0) {
+      throw new BusinessException(ErrorCode.INVALID_STATE);
+    }
+    // CANCELLED가 되는 길은 사용자 취소 하나뿐이라 사유를 따로 남기지 않는다.
+    statusHistoryRecorder.record(
+        HistoryTargetType.WAITLIST,
+        waitlistId,
+        WaitlistStatus.WAITING,
+        WaitlistStatus.CANCELLED,
+        null);
+    log.info("waitlist cancelled waitlistId={} userId={}", waitlistId, userId);
   }
 }

@@ -3,6 +3,7 @@ package com.fairplay.waitlist;
 import com.fairplay.waitlist.domain.Waitlist;
 import java.util.List;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -21,4 +22,17 @@ public interface WaitlistRepository extends JpaRepository<Waitlist, Long> {
               + "OR (w.created_at = me.created_at AND w.id < me.id))",
       nativeQuery = true)
   int countAhead(@Param("waitlistId") Long waitlistId);
+
+  /**
+   * 내 WAITING 대기를 CANCELLED로 바꾼다. 바뀐 행 수를 돌려주며 0이면 이미 WAITING이 아니다.
+   *
+   * <p>user_id 조건은 소유자 검사가 빠져도 남의 대기를 바꾸지 못하게 하는 안전장치다. 시각은 DB의 NOW(6)으로 정한다.
+   */
+  @Modifying(clearAutomatically = true)
+  @Query(
+      value =
+          "UPDATE waitlist SET status = 'CANCELLED', closed_at = NOW(6) "
+              + "WHERE id = :waitlistId AND user_id = :userId AND status = 'WAITING'",
+      nativeQuery = true)
+  int cancelIfWaiting(@Param("waitlistId") Long waitlistId, @Param("userId") Long userId);
 }
