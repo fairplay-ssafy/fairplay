@@ -51,6 +51,10 @@ export type ReservationStatus = 'HELD' | 'CONFIRMED' | 'CANCELLED' | 'EXPIRED'
 export type WaitlistStatus =
   'WAITING' | 'OFFERED' | 'ASSIGNED' | 'OFFER_EXPIRED' | 'SKIPPED_LIMIT' | 'CANCELLED'
 
+export type ReservationType = 'NORMAL' | 'SUCCESSION'
+export type PaymentStatus = 'REQUESTED' | 'PENDING' | 'APPROVED' | 'FAILED' | 'REFUNDED'
+export type CloseReason = 'USER_CANCEL' | 'TIMEOUT' | 'ABANDONED'
+
 export interface ServerTimeResponse {
   serverTime: string
 }
@@ -62,4 +66,39 @@ export interface MeResponse {
   name: string
   notifyOptIn: boolean
   isDemo: boolean
+}
+
+/** 예약 응답의 slot (docs/api-spec.md 6번) */
+export interface ReservationSlot {
+  slotId: number
+  facilityId: number
+  facilityName: string
+  spaceName: string
+  startAt: string
+  endAt: string
+  /** 원 단위. 무료는 0 */
+  price: number
+}
+
+/** GET /api/me/reservations/{reservationId} (docs/api-spec.md 6번) */
+export interface MyReservationDetailResponse {
+  reservationId: number
+  reservationNo: string
+  type: ReservationType
+  status: ReservationStatus
+  holderName: string
+  slot: ReservationSlot
+  /** 무료 일반 예약은 null */
+  expiresAt: string | null
+  confirmedAt: string | null
+  /** 취소할 수 없는 상태에도 온다 */
+  cancelDeadline: string
+  /** CONFIRMED이고 취소 마감 전일 때만 true. 판단은 서버가 한다 */
+  cancellable: boolean
+  closedAt: string | null
+  closeReason: CloseReason | null
+  /** 결제가 없으면(무료) null. amount는 실제 결제 금액 */
+  latestPayment: { paymentId: number; status: PaymentStatus; amount: number } | null
+  /** 승계 예약의 원래 대기. NORMAL이면 null */
+  waitlist: { waitlistId: number; status: WaitlistStatus } | null
 }
