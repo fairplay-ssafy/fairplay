@@ -46,6 +46,12 @@ export function formatTimeRange(startAt: string, endAt: string): string {
   return `${start} – ${end === '00:00' ? '24:00' : end}`
 }
 
+/** 요일까지 붙인 시각: `12/5 (금) 20:00` */
+export function formatDayTime(iso: string): string {
+  const { month, day, weekday, time } = toSeoulParts(iso)
+  return `${month}/${day} (${weekday}) ${time}`
+}
+
 /** 월/일 시각: `12/5 20:00` */
 export function formatMonthDayTime(iso: string): string {
   const { month, day, time } = toSeoulParts(iso)
