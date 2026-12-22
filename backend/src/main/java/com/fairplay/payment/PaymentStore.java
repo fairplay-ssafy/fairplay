@@ -14,7 +14,7 @@ public class PaymentStore {
 
   public record Identity(Long userId, Long slotId) {}
 
-  public record Attempt(Long id, Long reservationId, String status) {}
+  public record Attempt(Long id, Long reservationId, String status, String scenario) {}
 
   public Identity identity(Long reservationId) {
     List<Identity> rows =
@@ -28,8 +28,8 @@ public class PaymentStore {
   public Attempt find(String key) {
     List<Attempt> rows =
         jdbc.query(
-            "SELECT id, reservation_id, status FROM payment WHERE idempotency_key = ? FOR UPDATE",
-            (rs, n) -> new Attempt(rs.getLong(1), rs.getLong(2), rs.getString(3)),
+            "SELECT id, reservation_id, status, scenario FROM payment WHERE idempotency_key = ? FOR UPDATE",
+            (rs, n) -> new Attempt(rs.getLong(1), rs.getLong(2), rs.getString(3), rs.getString(4)),
             key);
     return rows.isEmpty() ? null : rows.getFirst();
   }

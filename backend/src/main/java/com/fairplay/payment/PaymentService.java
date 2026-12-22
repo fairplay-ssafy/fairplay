@@ -30,11 +30,16 @@ public class PaymentService {
   private final PaymentStore store;
   private final StatusHistoryRecorder history;
 
+  @org.springframework.beans.factory.annotation.Value("${fairplay.payment.delay-seconds:30}")
+  private int delaySeconds;
+
+  public record InProgressData(Long paymentId) {}
+
   public record ExpiredData(ReservationType type) {}
 
   @Transactional
   public PaymentResponse pay(Long userId, Long reservationId, CreatePaymentRequest request) {
-    if (!List.of("APPROVE", "FAIL").contains(request.scenario())) {
+    if (!List.of("APPROVE", "FAIL", "DELAY").contains(request.scenario())) {
       throw new BusinessException(
           ErrorCode.INVALID_INPUT,
           new InvalidInputData(
@@ -65,7 +70,16 @@ public class PaymentService {
               List.of(
                   new InvalidInputData.FieldMessage("idempotencyKey", "다른 예약에 사용된 결제 요청 키예요"))));
     if (!created)
-      return response(attempt.id(), PaymentStatus.valueOf(attempt.status()), reservation);
+      return response(
+          attempt.id(),
+          attempt.scenario().equals("DELAY")
+              ? PaymentStatus.PENDING
+              : PaymentStatus.valueOf(attempt.status()),
+          reservation);
+    var pending = payments.findPendingIds(reservationId);
+    if (!pending.isEmpty())
+      throw new BusinessException(
+          ErrorCode.PAYMENT_IN_PROGRESS, new InProgressData(pending.getFirst()));
 
     if (reservation.getStatus() != ReservationStatus.HELD) {
       if (reservation.getStatus() == ReservationStatus.EXPIRED
@@ -78,6 +92,19 @@ public class PaymentService {
       throw new BusinessException(
           ErrorCode.PAYMENT_EXPIRED, new ExpiredData(reservation.getType()));
 
+    if (request.scenario().equals("DELAY")) {
+      if (payments.pendIfRequested(attempt.id(), delaySeconds) == 0)
+        throw new BusinessException(
+            ErrorCode.PAYMENT_EXPIRED, new ExpiredData(reservation.getType()));
+      history.record(HistoryTargetType.PAYMENT, attempt.id(), null, PaymentStatus.REQUESTED, null);
+      history.record(
+          HistoryTargetType.PAYMENT,
+          attempt.id(),
+          PaymentStatus.REQUESTED,
+          PaymentStatus.PENDING,
+          null);
+      return response(attempt.id(), PaymentStatus.PENDING, reservation);
+    }
     PaymentStatus result = PaymentStatus.FAILED;
     if (request.scenario().equals("APPROVE")) {
       if (reservations.confirmIfHeld(reservationId) == 0)
@@ -118,7 +145,7 @@ public class PaymentService {
     boolean approved = result == PaymentStatus.APPROVED || result == PaymentStatus.REFUNDED;
     return new PaymentResponse(
         id,
-        approved ? PaymentStatus.APPROVED : PaymentStatus.FAILED,
+        approved ? PaymentStatus.APPROVED : result,
         approved ? ReservationStatus.CONFIRMED : ReservationStatus.HELD,
         approved ? null : reservation.getExpiresAt().atZone(ClockConfig.SEOUL).toOffsetDateTime());
   }
