@@ -208,3 +208,32 @@ export interface NotificationListResponse {
   unreadCount: number
   items: Notification[]
 }
+
+/** GET /api/facilities 요청 파라미터 (docs/api-spec.md 4번). 지금은 검색어와 종목만 보낸다 */
+export interface FacilitySearchParams {
+  /** 시설 이름·자치구·종목 검색어 */
+  q?: string
+  /** 종목 (`space.sport` 원본, 예: 테니스장) */
+  sport?: string
+}
+
+/** 시설 검색 항목 (docs/api-spec.md 4번). distanceKm는 거리 계산(#34)에서 추가한다 */
+export interface FacilitySummary {
+  facilityId: number
+  name: string
+  areaName: string
+  sports: string[]
+  lat: number
+  lng: number
+  /** 고른 날짜(기본 오늘)에 예약 가능한 슬롯 수 */
+  availableSlotCount: number
+  /** 고른 날짜 슬롯들의 활성 대기 합 */
+  waitingCount: number
+  favorite: boolean
+}
+
+/** GET /api/facilities 200. count는 items 수다 */
+export interface FacilityListResponse {
+  count: number
+  items: FacilitySummary[]
+}

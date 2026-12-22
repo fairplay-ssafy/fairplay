@@ -52,6 +52,8 @@ const icons = {
       'M15 15L12 12',
     ],
   },
+  'chevron-right': { box: 18, stroke: 1.35, paths: ['M6.75 13.5L11.25 9L6.75 4.5'] },
+  x: { box: 18, stroke: 1.35, paths: ['M13.5 4.5L4.5 13.5M4.5 4.5L13.5 13.5'] },
 }
 
 export type IconName = keyof typeof icons

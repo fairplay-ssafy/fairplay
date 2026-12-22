@@ -2,13 +2,19 @@
 import { onUnmounted, ref } from 'vue'
 
 import { getServerTimeOffsetMs } from '@/api/client'
-import { ApiError, type Notification, type ReservationStatus } from '@/api/types'
+import {
+  ApiError,
+  type FacilitySummary,
+  type Notification,
+  type ReservationStatus,
+} from '@/api/types'
 import AppButton from '@/components/common/AppButton.vue'
 import type { IconName } from '@/components/common/AppIcon.vue'
 import AppInput from '@/components/common/AppInput.vue'
 import BottomSheet from '@/components/common/BottomSheet.vue'
 import ConfirmModal from '@/components/common/ConfirmModal.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
+import FacilityCard from '@/components/common/FacilityCard.vue'
 import NavHeader from '@/components/common/NavHeader.vue'
 import NotificationItem from '@/components/common/NotificationItem.vue'
 import QueueBadge from '@/components/common/QueueBadge.vue'
@@ -103,6 +109,47 @@ const sampleError = new ApiError(
   '같은 날 예약은 1건만 할 수 있어요',
   null,
 )
+
+// 빈자리 있음 / 마감·대기 / 둘 다 0 / 긴 이름·여러 종목
+const facilityBase = { lat: 37.5, lng: 127.03, favorite: false }
+const facilitySamples: FacilitySummary[] = [
+  {
+    ...facilityBase,
+    facilityId: 1,
+    name: '구립 역삼 풋살장',
+    areaName: '강남구',
+    sports: ['풋살장'],
+    availableSlotCount: 1,
+    waitingCount: 0,
+  },
+  {
+    ...facilityBase,
+    facilityId: 2,
+    name: '구립 삼성 체육공원',
+    areaName: '강남구',
+    sports: ['풋살장'],
+    availableSlotCount: 0,
+    waitingCount: 2,
+  },
+  {
+    ...facilityBase,
+    facilityId: 3,
+    name: '도곡 체육센터',
+    areaName: '강남구',
+    sports: ['수영장'],
+    availableSlotCount: 0,
+    waitingCount: 0,
+  },
+  {
+    ...facilityBase,
+    facilityId: 4,
+    name: '서울특별시립뚝섬한강공원다목적체육시설테니스장',
+    areaName: '광진구',
+    sports: ['테니스장', '풋살장', '배드민턴장'],
+    availableSlotCount: 12,
+    waitingCount: 3,
+  },
+]
 
 // 문구는 Figma Design 그대로다
 const modals = [
@@ -428,6 +475,18 @@ onUnmounted(() => {
         :item="item"
         @read="item.read = true"
       />
+    </section>
+
+    <section class="preview-section">
+      <h2 class="type-title-s">FacilityCard</h2>
+      <ul class="flex w-full flex-col gap-(--fp-space-12)">
+        <li v-for="item in facilitySamples" :key="item.facilityId">
+          <FacilityCard
+            :item="item"
+            :to="{ name: 'facility-detail', params: { facilityId: item.facilityId } }"
+          />
+        </li>
+      </ul>
     </section>
 
     <section class="preview-section">
