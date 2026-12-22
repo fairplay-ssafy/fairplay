@@ -17,13 +17,19 @@ import org.springframework.web.util.HtmlUtils;
 public class FacilitySeedConverter {
 
   private static final Pattern WEEKDAY = Pattern.compile("평일|월\\s*[-~∼]\\s*금");
-  private static final Pattern WEEKEND = Pattern.compile("주말|(?:공)?휴일|토\\s*[/,·~–-]\\s*일");
+  private static final Pattern WEEKEND = Pattern.compile("주말|(?:공)?휴일|토요일|일요일|토\\s*[/,·~–-]\\s*일");
   private static final Pattern SCHEDULE_WORDS =
-      Pattern.compile("평일|주말|공휴일|휴일|주간(?:사용)?|야간(?:사용)?|새벽|오전|오후|조기(?:사용)?");
+      Pattern.compile("주간(?:사용)?|야간(?:사용)?|새벽|아침|오전|오후|저녁|조기(?:사용)?");
+  private static final Pattern SCHEDULE_CONNECTOR = Pattern.compile("\\s+및\\s+");
   private static final Pattern SCHEDULE_EXPRESSION = Pattern.compile("[\\s\\d:시분~/,·–∼-]+");
+  private static final Pattern SCHEDULE_SEPARATORS = Pattern.compile("[\\s~/,·–∼-]*");
   private static final Pattern SCHEDULE_BRACKETS = Pattern.compile("[\\[(]([^()\\[\\]]*)[\\])]");
   private static final Pattern IDENTIFIED_COURT =
-      Pattern.compile("(?:[A-Z]|\\d+)\\s*코트|(?:테니스장|코트)\\s*\\d+|\\d+\\s*(?:번|면)");
+      Pattern.compile("(?:[A-Z]|\\d+)\\s*코트|\\d+\\s*번(?:\\s*코트)?|(?:테니스장|코트)\\s*\\d+|\\d+\\s*면");
+  private static final Pattern COURT_SUFFIX =
+      Pattern.compile("(" + IDENTIFIED_COURT.pattern() + ")(?:\\s*[-–—]\\s*|\\s+)(.+)$");
+  private static final Pattern DATE_RANGE_PREFIX =
+      Pattern.compile("^\\s*\\d{1,2}/\\d{1,2}\\s*[-~–∼]\\s*\\d{1,2}/\\d{1,2}\\s*");
   private static final Pattern TIME = Pattern.compile("(?:[01]\\d|2[0-3]):[0-5]\\d");
   private static final Pattern TAG = Pattern.compile("<[^>]*>");
 
@@ -178,13 +184,7 @@ public class FacilitySeedConverter {
                   if (identifiedCourt && raw.strip().matches("조명(?:\\s*사용)?")) {
                     return " ";
                   }
-                  String rest = SCHEDULE_WORDS.matcher(raw).replaceAll("");
-                  rest = rest.replaceAll("토\\s*[/,·~–-]\\s*일", "");
-                  rest = rest.replaceAll("월\\s*[-~∼]\\s*금", "");
-                  boolean clock = raw.contains(":") || raw.contains("시");
-                  boolean scheduleWord = !rest.equals(raw);
-                  return (clock || scheduleWord)
-                          && (rest.isBlank() || SCHEDULE_EXPRESSION.matcher(rest).matches())
+                  return isScheduleQualifier(raw)
                       ? " "
                       : java.util.regex.Matcher.quoteReplacement(match.group());
                 });
@@ -194,10 +194,26 @@ public class FacilitySeedConverter {
     name = name.replaceFirst("\\s*-\\s*(?:평일|주말|공휴일|토/일/공휴일)\\s*$", "");
     name = name.replaceFirst("\\s*(?:주간|야간|오전|오후)\\s*접수\\s*$", "");
     if (identifiedCourt) {
+      name = DATE_RANGE_PREFIX.matcher(name).replaceFirst("");
+      var suffix = COURT_SUFFIX.matcher(name);
+      if (suffix.find() && isScheduleQualifier(suffix.group(2))) {
+        name = name.substring(0, suffix.end(1));
+      }
       name =
           name.replaceAll("(?<!\\S)(?:\\d{4}년|\\d{1,2}월|평일|주말(?:·공휴일)?|공휴일|토/일/공휴일)(?!\\S)", " ");
     }
     return name.replaceAll("\\s+", " ").strip();
+  }
+
+  private static boolean isScheduleQualifier(String text) {
+    String rest = WEEKDAY.matcher(text).replaceAll(" ");
+    rest = WEEKEND.matcher(rest).replaceAll(" ");
+    rest = SCHEDULE_WORDS.matcher(rest).replaceAll(" ");
+    boolean scheduleWord = !rest.equals(text);
+    rest = SCHEDULE_CONNECTOR.matcher(rest).replaceAll(" ");
+    boolean clock = text.contains(":") || text.matches(".*\\d\\s*시.*");
+    return (scheduleWord && SCHEDULE_SEPARATORS.matcher(rest).matches())
+        || (clock && SCHEDULE_EXPRESSION.matcher(rest).matches());
   }
 
   private static Day weekday(String title) {

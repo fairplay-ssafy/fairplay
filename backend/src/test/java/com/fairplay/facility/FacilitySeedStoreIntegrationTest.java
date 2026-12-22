@@ -80,7 +80,7 @@ class FacilitySeedStoreIntegrationTest {
   }
 
   @Test
-  @DisplayName("실제 원본 파일을 적재하면 상태 제외와 보류를 기록하고 신도림 B코트 한 건을 저장한다")
+  @DisplayName("실제 원본 파일을 적재하면 집계가 맞고 물리 코트마다 공간 한 건을 저장한다")
   void loadsEntireSnapshot(CapturedOutput output) throws Exception {
     var path = Path.of("..", "data", "raw", "서울시 체육시설 공공서비스예약 정보.json");
     var loader = new FacilitySeedLoader(mapper, converter, store, path.toString(), "2026-12-01");
@@ -99,6 +99,19 @@ class FacilitySeedStoreIntegrationTest {
         """,
                 Integer.class))
         .isEqualTo(1);
+    assertThat(
+            jdbc.queryForList(
+                """
+        SELECT s.name FROM space s JOIN facility f ON f.id = s.facility_id
+        WHERE f.name = '광나루 한강공원 테니스장' ORDER BY s.name
+        """,
+                String.class))
+        .containsExactly(
+            "광나루 한강공원 테니스장 3번 코트",
+            "광나루 한강공원 테니스장 4번 코트",
+            "광나루 한강공원 테니스장 5번 코트",
+            "광나루 한강공원 테니스장 6번 코트",
+            "광나루 한강공원 테니스장 7번 코트");
   }
 
   private List<Map<String, Object>> joined(String key) {

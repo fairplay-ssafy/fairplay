@@ -5,11 +5,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.fairplay.facility.FacilitySeedConverter.Day;
 import com.fairplay.facility.FacilitySeedConverter.Issue;
 import com.fairplay.facility.FacilitySeedConverter.SourceService;
+import com.fairplay.facility.FacilitySeedConverter.SpaceGroup;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -111,7 +113,7 @@ class FacilitySeedConverterTest {
   }
 
   @Test
-  @DisplayName("원본 757행을 대조하고 신도림 B코트의 평일 서비스 세 건을 한 공간에 남긴다")
+  @DisplayName("원본 757행을 대조하고 운영 시간대가 다른 서비스가 물리 코트마다 한 공간에 남는다")
   void accountsForSnapshot() throws IOException {
     var source = Path.of("..", "data", "raw", "서울시 체육시설 공공서비스예약 정보.json");
     try (var stream = Files.newInputStream(source)) {
@@ -138,7 +140,51 @@ class FacilitySeedConverterTest {
                               .map(SourceService::id))
                       .contains(
                           "S261109093917123957", "S261109094243185388", "S261109100102332439"));
+
+      var gwangnaru = spacesAt(result, "광나루 한강공원 테니스장");
+      assertThat(gwangnaru)
+          .extracting(SpaceGroup::name)
+          .containsExactly(
+              "광나루 한강공원 테니스장 3번 코트",
+              "광나루 한강공원 테니스장 4번 코트",
+              "광나루 한강공원 테니스장 5번 코트",
+              "광나루 한강공원 테니스장 6번 코트",
+              "광나루 한강공원 테니스장 7번 코트");
+      assertThat(gwangnaru)
+          .allSatisfy(
+              space -> {
+                assertThat(space.weekdayId()).isNotNull();
+                assertThat(space.weekendId()).isNotNull();
+                assertThat(space.sources())
+                    .extracting(SourceService::day)
+                    .containsExactlyInAnyOrder(Day.WEEKDAY, Day.WEEKDAY, Day.WEEKEND);
+              });
+
+      assertThat(spacesAt(result, "한남테니스장"))
+          .filteredOn(space -> space.name().equals("한남테니스장 3번코트"))
+          .singleElement()
+          .satisfies(
+              space ->
+                  assertThat(space.sources())
+                      .extracting(SourceService::id)
+                      .containsExactly("S261112140247690393", "S261112140459041078"));
+      assertThat(spacesAt(result, "장충테니스장"))
+          .filteredOn(space -> space.name().equals("장충테니스장 8번코트"))
+          .singleElement()
+          .satisfies(
+              space ->
+                  assertThat(space.sources())
+                      .extracting(SourceService::id)
+                      .contains("S261130085901193914", "S261130093317693434"));
     }
+  }
+
+  private static List<SpaceGroup> spacesAt(
+      FacilitySeedConverter.Conversion result, String facilityName) {
+    return result.facilities().stream()
+        .filter(facility -> facility.location().name().equals(facilityName))
+        .flatMap(facility -> facility.spaces().stream())
+        .toList();
   }
 
   private ObjectNode row(String id, String title, String state) {
