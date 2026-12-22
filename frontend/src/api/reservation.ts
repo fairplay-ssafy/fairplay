@@ -1,5 +1,18 @@
 import { http, unwrap } from './client'
-import type { ApiResponse, CancelReservationResponse, MyReservationDetailResponse } from './types'
+import type {
+  ApiResponse,
+  CancelReservationResponse,
+  MyReservationDetailResponse,
+  MyReservationListResponse,
+  ReservationTab,
+} from './types'
+
+/** GET /api/me/reservations?tab=upcoming|past — 내 예약 목록. 예정·지난 판정과 정렬은 서버가 한다 */
+export function getMyReservations(tab: ReservationTab): Promise<MyReservationListResponse> {
+  return unwrap(
+    http.get<ApiResponse<MyReservationListResponse>>('/me/reservations', { params: { tab } }),
+  )
+}
 
 /** GET /api/me/reservations/{reservationId} — 예약 상세. 확정 상세·결제 화면·지난 알림이 함께 쓴다 */
 export function getMyReservation(reservationId: number): Promise<MyReservationDetailResponse> {

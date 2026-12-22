@@ -105,6 +105,32 @@ export interface MyReservationDetailResponse {
   waitlist: { waitlistId: number; status: WaitlistStatus } | null
 }
 
+/** GET /api/me/reservations의 tab 값 (docs/api-spec.md 6번) */
+export type ReservationTab = 'upcoming' | 'past'
+
+/** 내 예약 목록의 항목. 두 탭이 같은 모양이다 (docs/api-spec.md 6번) */
+export interface MyReservationListItem {
+  reservationId: number
+  reservationNo: string
+  type: ReservationType
+  status: ReservationStatus
+  /** 무료 일반 예약은 null. 확정 뒤에도 기록으로 남아 있어 HELD일 때만 기한으로 쓴다 */
+  expiresAt: string | null
+  slot: ReservationSlot
+  /** 결제가 없으면 null */
+  latestPaymentStatus: PaymentStatus | null
+  closeReason: CloseReason | null
+  refunded: boolean
+  /** 환불이 없으면 null (0원 환불과 구분) */
+  refundAmount: number | null
+}
+
+/** GET /api/me/reservations?tab=upcoming|past. counts는 고른 탭과 관계없이 두 탭 모두 온다 */
+export interface MyReservationListResponse {
+  counts: { upcoming: number; past: number }
+  items: MyReservationListItem[]
+}
+
 /** POST /api/reservations/{reservationId}/cancel (docs/api-spec.md 5번) */
 export interface CancelReservationResponse {
   reservationId: number
