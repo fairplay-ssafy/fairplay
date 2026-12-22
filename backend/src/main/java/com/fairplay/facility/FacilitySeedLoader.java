@@ -2,10 +2,12 @@ package com.fairplay.facility;
 
 import com.fairplay.facility.FacilitySeedConverter.Day;
 import com.fairplay.facility.FacilitySeedConverter.SourceService;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDate;
+import java.util.HashSet;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -24,6 +26,7 @@ public class FacilitySeedLoader implements ApplicationRunner {
   private final ObjectMapper mapper;
   private final FacilitySeedConverter converter;
   private final FacilitySeedStore store;
+  private final FacilityNoticeParser noticeParser;
   private final String path;
   private final String sourceUpdatedAt;
 
@@ -31,11 +34,13 @@ public class FacilitySeedLoader implements ApplicationRunner {
       ObjectMapper mapper,
       FacilitySeedConverter converter,
       FacilitySeedStore store,
+      FacilityNoticeParser noticeParser,
       @Value("${fairplay.facility.seed.path:}") String path,
       @Value("${fairplay.facility.seed.source-updated-at:}") String sourceUpdatedAt) {
     this.mapper = mapper;
     this.converter = converter;
     this.store = store;
+    this.noticeParser = noticeParser;
     this.path = path;
     this.sourceUpdatedAt = sourceUpdatedAt;
   }
@@ -69,6 +74,9 @@ public class FacilitySeedLoader implements ApplicationRunner {
                     issue.reason()));
     int succeeded = 0;
     int failed = conversion.failed().size();
+    int savedFacilities = 0;
+    int parsedFees = 0;
+    int completeFees = 0;
     for (var facility : conversion.facilities()) {
       var sources =
           facility.spaces().stream()
@@ -77,8 +85,21 @@ public class FacilitySeedLoader implements ApplicationRunner {
               .map(SourceService::id)
               .toList();
       try {
-        store.save(facility, snapshotDate);
+        var info = noticeParser.parse(facility);
+        JsonNode json = mapper.valueToTree(info);
+        store.save(facility, snapshotDate, info.isEmpty() ? null : json.toString());
         succeeded += sources.size();
+        savedFacilities++;
+        var labels = new HashSet<String>();
+        json.path("fees").forEach(fee -> labels.add(fee.path("label").asText()));
+        boolean weekday = labels.contains("평일 1시간");
+        boolean weekend = labels.contains("주말·공휴일 1시간");
+        if (weekday || weekend) {
+          parsedFees++;
+        }
+        if (weekday && weekend) {
+          completeFees++;
+        }
       } catch (DataAccessException | IllegalStateException exception) {
         failed += sources.size();
         log.error(
@@ -95,5 +116,23 @@ public class FacilitySeedLoader implements ApplicationRunner {
         succeeded,
         conversion.held().size(),
         failed);
+    long deferredFacilities =
+        conversion.held().stream()
+            .map(FacilitySeedConverter.Issue::facilityKey)
+            .filter(java.util.Objects::nonNull)
+            .distinct()
+            .filter(
+                key ->
+                    conversion.facilities().stream()
+                        .noneMatch(facility -> key.equals(facility.location().key())))
+            .count();
+    log.info(
+        "facility fees parsed={} storedFacilities={} complete={} unconfirmed={} deferredFacilities={} ratePercent={}",
+        parsedFees,
+        savedFacilities,
+        completeFees,
+        savedFacilities - parsedFees,
+        deferredFacilities,
+        savedFacilities == 0 ? 0.0 : 100.0 * parsedFees / savedFacilities);
   }
 }

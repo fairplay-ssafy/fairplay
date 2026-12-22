@@ -17,16 +17,17 @@ public class FacilitySeedStore {
       """
       INSERT INTO facility
         (source_key, name, area_name, lat, lng, phone, pay_type, target_info, open_time,
-         close_time, notice_text, source_url, source_updated_at)
+         close_time, notice_text, source_url, source_updated_at, info_json)
       VALUES
         (:sourceKey, :name, :area, :lat, :lng, :phone, :payType, :target, :openTime,
-         :closeTime, :notice, :sourceUrl, :sourceUpdatedAt) AS incoming
+         :closeTime, :notice, :sourceUrl, :sourceUpdatedAt, CAST(:infoJson AS JSON)) AS incoming
       ON DUPLICATE KEY UPDATE
         name = incoming.name, area_name = incoming.area_name, lat = incoming.lat,
         lng = incoming.lng, phone = incoming.phone, pay_type = incoming.pay_type,
         target_info = incoming.target_info, open_time = incoming.open_time,
         close_time = incoming.close_time, notice_text = incoming.notice_text,
-        source_url = incoming.source_url, source_updated_at = incoming.source_updated_at
+        source_url = incoming.source_url, source_updated_at = incoming.source_updated_at,
+        info_json = COALESCE(facility.info_json, incoming.info_json)
       """;
 
   private final NamedParameterJdbcTemplate jdbc;
@@ -36,7 +37,7 @@ public class FacilitySeedStore {
   }
 
   @Transactional
-  public void save(FacilityGroup facility, LocalDate sourceUpdatedAt) {
+  public void save(FacilityGroup facility, LocalDate sourceUpdatedAt, String infoJson) {
     var location = facility.location();
     jdbc.update(
         UPSERT_FACILITY,
@@ -53,7 +54,8 @@ public class FacilitySeedStore {
             .addValue("closeTime", facility.closeTime())
             .addValue("notice", facility.notice())
             .addValue("sourceUrl", facility.sourceUrl())
-            .addValue("sourceUpdatedAt", sourceUpdatedAt));
+            .addValue("sourceUpdatedAt", sourceUpdatedAt)
+            .addValue("infoJson", infoJson));
 
     // The facility upsert holds its row lock while assigning stable space IDs and numbers.
     long facilityId =
