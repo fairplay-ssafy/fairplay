@@ -3,20 +3,29 @@ import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import { createPayment } from '@/api/payment'
-import { getMyReservation } from '@/api/reservation'
-import { ApiError, type ErrorCode, type PaymentScenario } from '@/api/types'
+import { abandonReservation, getMyReservation } from '@/api/reservation'
+import {
+  ApiError,
+  type ErrorCode,
+  type PaymentExpiredData,
+  type PaymentScenario,
+} from '@/api/types'
 import AppButton from '@/components/common/AppButton.vue'
+import ConfirmModal from '@/components/common/ConfirmModal.vue'
 import NavHeader from '@/components/common/NavHeader.vue'
 import TimerChip from '@/components/common/TimerChip.vue'
+import PaymentExpiredResult from '@/components/payment/PaymentExpiredResult.vue'
 import TestPaymentSheet from '@/components/payment/TestPaymentSheet.vue'
 import { useCountdown } from '@/composables/useCountdown'
 import { POLLING_INTERVAL_MS, usePolling } from '@/composables/usePolling'
 import { useToastStore } from '@/stores/useToastStore'
-import { formatPrice, formatSlotPeriod } from '@/utils/format'
+import { formatPrice, formatSlotPeriod, toSeoulDate } from '@/utils/format'
 
 /**
  * 결제 화면 (Figma Design PAY-a). 유료 HELD 예약을 남은 시간과 함께 보여 주고 테스트 결제창(PAY-b)을 연다.
- * HELD가 아니면 예약 상세로 보낸다. 무료 HELD(승계 수락)는 결제 UI 없이 예약 정보만 보여 준다 (수락은 다른 이슈)
+ * 결제에 실패하면 안내와 다시 결제하기(PAY-d)를, 일반 예약이 기한을 넘기면 만료 안내(PAY-e)를 보여 주고,
+ * 일반 예약은 확인(PAY-i) 뒤 포기할 수 있다. 그 밖의 HELD가 아닌 예약은 상세로 보낸다.
+ * 무료 HELD(승계 수락)는 결제 UI 없이 예약 정보만 보여 준다 (수락은 다른 이슈)
  */
 
 const route = useRoute()
@@ -40,6 +49,23 @@ const isHeld = computed(() => reservation.value?.status === 'HELD')
 /** 결제할 금액. 무료(0원)면 결제 UI를 그리지 않는다 */
 const amount = computed(() => reservation.value?.slot.price ?? 0)
 const isPayable = computed(() => isHeld.value && amount.value > 0)
+/** 마지막 결제가 실패했다. 자리는 그대로라 기한 안에 다시 결제할 수 있다 (PAY-d) */
+const isPaymentFailed = computed(
+  () => isPayable.value && reservation.value?.latestPayment?.status === 'FAILED',
+)
+/** 포기는 유료 일반 예약에서만 보여 준다. 승계 예약의 배정 포기(PAY-g)는 다른 이슈 */
+const canAbandon = computed(() => isPayable.value && reservation.value?.type === 'NORMAL')
+
+/** 결제 중 받은 409 PAYMENT_EXPIRED(일반)의 서버 message. 조회가 EXPIRED를 돌려주기 전에도 만료 안내를 그린다 */
+const expiredMessage = ref<string | null>(null)
+/** 기한을 넘겨 자리를 잃은 일반 예약 (PAY-e). 승계 예약은 지금처럼 상세로 보낸다 (#55) */
+const expiredReservation = computed(() => {
+  const detail = reservation.value
+  if (detail?.type !== 'NORMAL') return null
+  const isTimedOut = detail.status === 'EXPIRED' && detail.closeReason === 'TIMEOUT'
+  const isExpiredWhilePaying = detail.status === 'HELD' && expiredMessage.value !== null
+  return isTimedOut || isExpiredWhilePaying ? detail : null
+})
 
 // HELD일 때만 기한을 넘긴다. 0초가 되면 서버 상태를 다시 조회하고, 만료 판단은 응답을 따른다
 const expiresAt = computed(() => (isHeld.value ? (reservation.value?.expiresAt ?? null) : null))
@@ -56,6 +82,13 @@ let idempotencyKey = ''
 // 가장 최근 결제 요청의 번호. 다른 예약으로 옮기면 올려서 늦게 온 응답을 버린다
 let latestPayment = 0
 
+const isAbandonConfirmOpen = ref(false)
+const isAbandoning = ref(false)
+/** 포기에 성공해 시설 화면으로 가는 중. 그 사이 조회가 EXPIRED를 돌려줘도 예약 상세로 보내지 않는다 */
+const isAbandoned = ref(false)
+// 가장 최근 포기 요청의 번호. 결제 요청 번호와 같은 이유로 둔다
+let latestAbandon = 0
+
 /** 다시 보내도 결과가 같은 오류(409, 403·404). 시트를 닫고 토스트 뒤 최신 상태를 다시 조회한다 */
 const CLOSING_CODES: ErrorCode[] = [
   'PAYMENT_EXPIRED',
@@ -71,12 +104,17 @@ watch(reservationId, () => {
   isPaying.value = false
   isSheetOpen.value = false
   sheetError.value = null
+  expiredMessage.value = null
+  latestAbandon++
+  isAbandoning.value = false
+  isAbandonConfirmOpen.value = false
+  isAbandoned.value = false
   void refresh()
 })
 
-// 결제할 수 없는 상태(확정·취소·만료)면 결제 화면 대신 예약 상세를 보여 준다
+// 결제할 수 없는 상태(확정·취소·만료)면 결제 화면 대신 예약 상세를 보여 준다. 일반 예약의 기한 만료는 이 화면에서 알린다
 watch(reservation, (detail) => {
-  if (detail && detail.status !== 'HELD') {
+  if (detail && detail.status !== 'HELD' && !expiredReservation.value && !isAbandoned.value) {
     void router.replace({
       name: 'reservation-detail',
       params: { reservationId: detail.reservationId },
@@ -105,12 +143,24 @@ async function pay(scenario: PaymentScenario): Promise<void> {
       void router.replace({ name: 'reservation-detail', params: { reservationId: id } })
       return
     }
-    // FAILED·PENDING: 자리는 그대로다. 실패 안내(#53)와 응답 대기 화면(#54)은 다른 이슈에서 그린다
+    // FAILED·PENDING: 자리는 그대로다. 다시 조회한 latestPayment로 실패 안내(PAY-d)를 그린다. 응답 대기 화면은 #54
     void refresh()
   } catch (reason) {
     if (request !== latestPayment) return
     if (reason instanceof ApiError && reason.code === 'UNAUTHORIZED') return
     const message = reason instanceof Error ? reason.message : String(reason)
+    if (
+      reason instanceof ApiError &&
+      reason.code === 'PAYMENT_EXPIRED' &&
+      isPaymentExpiredData(reason.data) &&
+      reason.data.type === 'NORMAL'
+    ) {
+      // 토스트 규칙의 예외: 만료 안내(PAY-e)가 같은 서버 message를 배너로 보여 주므로 토스트를 띄우지 않는다 (#53 계획)
+      isSheetOpen.value = false
+      expiredMessage.value = message
+      void refresh()
+      return
+    }
     if (reason instanceof ApiError && CLOSING_CODES.includes(reason.code)) {
       // 토스트가 시트 버튼을 가리므로 닫고 띄운다
       isSheetOpen.value = false
@@ -122,6 +172,58 @@ async function pay(scenario: PaymentScenario): Promise<void> {
     sheetError.value = message
   } finally {
     if (request === latestPayment) isPaying.value = false
+  }
+}
+
+function isPaymentExpiredData(data: unknown): data is PaymentExpiredData {
+  return (
+    typeof data === 'object' &&
+    data !== null &&
+    'type' in data &&
+    (data.type === 'NORMAL' || data.type === 'SUCCESSION')
+  )
+}
+
+function openAbandonConfirm(): void {
+  isAbandonConfirmOpen.value = true
+}
+
+async function abandon(): Promise<void> {
+  const detail = reservation.value
+  if (!detail || isAbandoning.value) return
+  const id = detail.reservationId
+  const request = ++latestAbandon
+  isAbandoning.value = true
+  try {
+    await abandonReservation(id)
+    if (request !== latestAbandon) return
+    // 성공 토스트 없이 같은 시설의 그 날짜로 돌아가 다른 시간을 고르게 한다 (#53 계획)
+    isAbandoned.value = true
+    isAbandonConfirmOpen.value = false
+    void router.replace({
+      name: 'facility-detail',
+      params: { facilityId: detail.slot.facilityId },
+      query: { date: toSeoulDate(Date.parse(detail.slot.startAt)) },
+    })
+  } catch (reason) {
+    if (request !== latestAbandon) return
+    if (reason instanceof ApiError && reason.code === 'UNAUTHORIZED') return
+    const message = reason instanceof Error ? reason.message : String(reason)
+    if (
+      reason instanceof ApiError &&
+      (reason.code === 'PAYMENT_IN_PROGRESS' || reason.code === 'INVALID_STATE')
+    ) {
+      // ConfirmModal 규칙(실패 시 열어 둠)의 예외: 다시 눌러도 같은 409라 닫고 최신 상태를 보여 준다
+      // (ReservationDetailView 취소와 같은 처리, adr/61). 버튼이 사라지면 만료 안내가 포커스를 받는다
+      isAbandonConfirmOpen.value = false
+      toast.error(message)
+      void refresh()
+      return
+    }
+    // 500·네트워크: 다시 시도할 수 있어 모달을 열어 둔 채 알린다
+    toast.error(message)
+  } finally {
+    if (request === latestAbandon) isAbandoning.value = false
   }
 }
 </script>
@@ -138,8 +240,23 @@ async function pay(scenario: PaymentScenario): Promise<void> {
     </p>
   </main>
 
+  <PaymentExpiredResult
+    v-else-if="expiredReservation"
+    :reservation="expiredReservation"
+    :message="expiredMessage"
+  />
+
   <main v-else-if="reservation && isHeld" class="flex flex-1 flex-col">
     <div class="flex flex-col gap-(--fp-space-16) px-(--fp-space-20) pt-(--fp-space-20)">
+      <!-- 결제 실패는 200 응답이라 서버 message가 없어 Design(PAY-d) 문구를 쓴다 -->
+      <p
+        v-if="isPaymentFailed"
+        role="status"
+        class="type-body-s rounded-(--fp-radius-md) bg-(--fp-feedback-danger-subtle) px-(--fp-space-16) py-(--fp-space-12) break-keep text-(--fp-text-danger)"
+      >
+        결제에 실패했어요. 자리는 그대로예요. 기한 안에 다시 결제할 수 있어요
+      </p>
+
       <section
         v-if="isPayable"
         class="flex flex-col items-center rounded-(--fp-radius-lg) border border-(--fp-border-default) bg-(--fp-bg-default) px-(--fp-space-20) py-(--fp-space-20) text-center break-keep"
@@ -185,10 +302,26 @@ async function pay(scenario: PaymentScenario): Promise<void> {
       </section>
     </div>
 
-    <div v-if="isPayable" class="mt-auto px-(--fp-space-20) pt-(--fp-space-32) pb-(--fp-space-20)">
+    <div
+      v-if="isPayable"
+      class="mt-auto flex flex-col gap-(--fp-space-8) px-(--fp-space-20) pt-(--fp-space-32)"
+      :class="canAbandon ? 'pb-(--fp-space-8)' : 'pb-(--fp-space-20)'"
+    >
+      <!-- 다시 결제할 때도 결제창을 열 때마다 새 멱등 키를 만든다(openSheet) -->
       <AppButton class="w-full" :loading="isPaying" @click="openSheet">
-        {{ formatPrice(amount) }} 결제하기
+        <template v-if="isPaymentFailed">다시 결제하기</template>
+        <template v-else>{{ formatPrice(amount) }} 결제하기</template>
       </AppButton>
+      <!-- Design(PAY-d·i)이 CTA 아래 글자 링크라 AppButton이 아닌 글자 버튼으로 그린다 -->
+      <button
+        v-if="canAbandon"
+        type="button"
+        class="type-body-s flex min-h-[44px] items-center justify-center self-center px-(--fp-space-16) text-(--fp-text-secondary) disabled:cursor-default"
+        :disabled="isPaying"
+        @click="openAbandonConfirm"
+      >
+        예약 포기
+      </button>
     </div>
 
     <TestPaymentSheet
@@ -198,6 +331,17 @@ async function pay(scenario: PaymentScenario): Promise<void> {
       :loading="isPaying"
       :error-message="sheetError"
       @submit="pay"
+    />
+
+    <ConfirmModal
+      v-if="canAbandon"
+      v-model:open="isAbandonConfirmOpen"
+      title="임시 예약을 포기할까요?"
+      description="포기하면 자리와 오늘 예약 한도가 바로 돌아가요."
+      confirm-label="포기하기"
+      cancel-label="계속 결제하기"
+      :loading="isAbandoning"
+      @confirm="abandon"
     />
   </main>
 </template>
