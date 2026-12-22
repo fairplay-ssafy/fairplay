@@ -60,6 +60,8 @@ management:
 
 # 정책값 (요구사항 명세서 1-1). 시연 모드는 application-demo.yml에서 덮어쓴다
 fairplay:
+  reservation:
+    expiry-interval: 5s
   facility:
     seed:
       # local/demo 시작 시 적재. 원본 JSON 경로를 비워 두면 실행하지 않는다.

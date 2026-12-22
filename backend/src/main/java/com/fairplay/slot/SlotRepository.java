@@ -11,6 +11,12 @@ import org.springframework.data.repository.query.Param;
 
 public interface SlotRepository extends JpaRepository<Slot, Long> {
 
+  /** 일반 임시 예약 만료로 생긴 자리를 정원 범위 안에서 반환한다. */
+  @Modifying(clearAutomatically = true)
+  @Query(
+      "UPDATE Slot s SET s.remaining = s.remaining + 1 WHERE s.id = :slotId AND s.remaining + s.pendingAssignment < s.capacity")
+  int increaseRemaining(@Param("slotId") Long slotId);
+
   /**
    * 슬롯 행을 SELECT … FOR UPDATE로 잠근다. 읽은 값은 판정에만 쓰고, 자리 수는 조건부 UPDATE로 바꾼다.
    *
