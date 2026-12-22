@@ -269,7 +269,8 @@ function isSlotFullData(data: unknown): data is SlotFullData {
 
 async function onReserve(slot: FacilitySlot): Promise<void> {
   if (!requireSignIn()) return
-  if (isSlotBusy(slot.slotId)) return
+  // 다른 슬롯의 예약 요청이 진행 중이어도 무시한다 (먼저 누른 쪽의 결과로 화면이 옮겨 간다)
+  if (reservingSlotIds.value.size > 0 || isSlotBusy(slot.slotId)) return
   reservingSlotIds.value.add(slot.slotId)
   try {
     const reservation = await createReservation(slot.slotId)
@@ -299,29 +300,38 @@ async function onReserve(slot: FacilitySlot): Promise<void> {
   }
 }
 
-/** 시트 [대기 등록하기]: 시트를 닫고(토스트가 시트 버튼을 가린다) 뒤 카드의 [대기 등록]에 진행을 보인다 */
-function onSlotFullRegister(slot: FacilitySlot): void {
-  isSlotFullSheetOpen.value = false
-  if (!requireSignIn()) return
-  void registerSlotWaitlist(slot.slotId)
-}
-
 const slotListHeading = useTemplateRef<HTMLElement>('slotListHeading')
 
-// 시트를 열었던 [예약]은 다시 조회되며 [대기 등록]으로 바뀌어 사라진다. 포커스가 돌아갈 곳이 없으면
-// 그 슬롯 카드의 버튼으로, 카드도 없으면(날짜를 바꿈 등) 목록 제목으로 보낸다
-watch(isSlotFullSheetOpen, async (isOpen) => {
-  if (isOpen) return
+/**
+ * 포커스가 갈 곳을 잃었으면 그 슬롯 카드의 버튼·링크로, 카드도 없으면(날짜를 바꿈 등) 목록 제목으로 보낸다.
+ * 닫히는 시트(사라지는 동안 inert) 안에 남은 포커스도 잃은 것으로 본다. 사용자가 옮긴 포커스는 그대로 둔다
+ */
+async function restoreSlotFocus(slotId: number): Promise<void> {
   await nextTick()
   const active = document.activeElement
-  if (active && active !== document.body && active.isConnected) return
-  const slotId = slotFull.value?.slot.slotId
-  const button =
-    slotId === undefined
-      ? null
-      : document.getElementById(`facility-slot-${slotId}`)?.querySelector<HTMLElement>('a, button')
+  if (active && active !== document.body && active.isConnected && !active.closest('[inert]')) {
+    return
+  }
+  const button = document
+    .getElementById(`facility-slot-${slotId}`)
+    ?.querySelector<HTMLElement>('a, button')
   ;(button ?? slotListHeading.value)?.focus({ preventScroll: true })
+}
+
+// 시트를 열었던 [예약]은 다시 조회되며 [대기 등록]으로 바뀌어 사라지므로 닫힌 뒤 포커스를 정한다
+watch(isSlotFullSheetOpen, (isOpen) => {
+  const slotId = slotFull.value?.slot.slotId
+  if (!isOpen && slotId !== undefined) void restoreSlotFocus(slotId)
 })
+
+/** 시트 [대기 등록하기]: 시트를 닫고(토스트가 시트 버튼을 가린다) 뒤 카드의 [대기 등록]에 진행을 보인다 */
+async function onSlotFullRegister(slot: FacilitySlot): Promise<void> {
+  isSlotFullSheetOpen.value = false
+  if (!requireSignIn()) return
+  await registerSlotWaitlist(slot.slotId)
+  // 등록 뒤 다시 조회되면 [대기 등록]이 [내 순번 보기] 링크로 바뀌어 포커스가 또 사라진다
+  await restoreSlotFocus(slot.slotId)
+}
 
 function onWaitlist(slot: FacilitySlot): void {
   if (!requireSignIn()) return
