@@ -53,6 +53,18 @@ const icons = {
     ],
   },
   'chevron-right': { box: 18, stroke: 1.35, paths: ['M6.75 13.5L11.25 9L6.75 4.5'] },
+  // Lucide `plus`·`minus`·`locate-fixed` 원본 path (24 좌표계)
+  plus: { box: 24, stroke: 1.8, paths: ['M5 12h14', 'M12 5v14'] },
+  minus: { box: 24, stroke: 1.8, paths: ['M5 12h14'] },
+  locate: {
+    box: 24,
+    stroke: 1.8,
+    paths: [
+      'M2 12h3M19 12h3M12 2v3M12 19v3',
+      'M19 12a7 7 0 1 1-14 0 7 7 0 0 1 14 0Z',
+      'M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z',
+    ],
+  },
   x: { box: 18, stroke: 1.35, paths: ['M13.5 4.5L4.5 13.5M4.5 4.5L13.5 13.5'] },
   // Lucide `send` 원본 path (24 좌표계)
   send: {

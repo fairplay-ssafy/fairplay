@@ -76,6 +76,19 @@ export function facilityAvailability(
   return { label: `${prefix}빈자리 없음`, tone: 'none' }
 }
 
+/**
+ * 지도 핀 문구 (docs/api-spec.md 4번). 빈자리가 있으면 "빈자리 N", 없으면 "대기 N"(둘 다 0이면 "대기 0").
+ * N은 고른 날짜의 값이다
+ */
+export function facilityPinLabel(
+  item: Pick<FacilitySummary, 'availableSlotCount' | 'waitingCount'>,
+): { label: string; tone: Exclude<FacilityAvailabilityTone, 'none'> } {
+  if (item.availableSlotCount > 0) {
+    return { label: `빈자리 ${item.availableSlotCount}`, tone: 'available' }
+  }
+  return { label: `대기 ${item.waitingCount}`, tone: 'waiting' }
+}
+
 /** 슬롯 카드 상태 문구 색. available: 예약 가능, full: 마감, mine: 내 예약·대기, past: 지난 슬롯 */
 export type SlotTone = 'available' | 'full' | 'mine' | 'past'
 
