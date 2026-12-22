@@ -17,8 +17,10 @@ record NotificationMessage(String title, String body) {
         "자리가 잡혀 있어요", facilityAndTime(target) + SEPARATOR + target.holdMinutes() + action);
   }
 
+  /** 유료면 결제 기한을, 무료면 수락 기한을 안내한다. 무료는 결제 문구를 쓰지 않는다 (docs/api-spec.md 8번). */
   static NotificationMessage offerExpired(NotificationTarget target) {
-    return new NotificationMessage("기한이 지나 다음 대기자에게 넘어갔어요", facilityAndTime(target));
+    String title = target.free() ? "수락 기한이 지나 다음 대기자에게 넘어갔어요" : "기한이 지나 다음 대기자에게 넘어갔어요";
+    return new NotificationMessage(title, facilityAndTime(target));
   }
 
   static NotificationMessage handedOver(NotificationTarget target) {

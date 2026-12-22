@@ -7,6 +7,7 @@ import com.fairplay.reservation.HeldReservationInserter;
 import com.fairplay.reservation.ReservationRepository;
 import com.fairplay.reservation.domain.Reservation;
 import com.fairplay.reservation.domain.ReservationStatus;
+import com.fairplay.reservation.domain.ReservationType;
 import com.fairplay.slot.SlotRepository;
 import com.fairplay.user.UserRepository;
 import com.fairplay.waitlist.WaitlistRepository.QueueEntry;
@@ -42,8 +43,9 @@ import org.springframework.transaction.annotation.Transactional;
  *       맡긴다.
  * </ol>
  *
- * <p>1번의 일반 SELECT가 REPEATABLE READ 스냅샷을 고정하므로, 잠근 뒤의 판정(1순위, 같은 날 한도)은 모두 잠금 읽기나 조건부 UPDATE로
- * 한다.
+ * <p>REPEATABLE READ 스냅샷은 트랜잭션의 첫 일반 SELECT에서 고정된다. 실제로는 1번보다 앞서 호출 쪽(assignAfterCancel·
+ * assignAfterOfferExpired)이 원인 예약을 잠그지 않고 읽을 때 고정된다. 그래서 잠근 뒤의 판정(1순위, 같은 날 한도)은 모두 잠금 읽기나
+ * 조건부 UPDATE로 한다.
  *
  * <p>이벤트 처리기({@code InboxService}) 트랜잭션에 참여만 한다. 예외를 던지면 inbox 기록까지 롤백되어 다시 처리된다.
  */
@@ -95,6 +97,55 @@ public class SuccessionService {
   }
 
   /**
+   * 승계 예약 만료·배정 포기(OfferExpired)로 생긴 자리를 다음 순번에게 배정한다 (docs/events.md OfferExpired). 만료된 사람에게는 이
+   * 처리에서 알림을 남기지 않고(OFFER_EXPIRED 알림은 만료 트랜잭션이 남겼다) HANDED_OVER 알림도 없다. 대기자가 없으면 아무것도 바꾸지
+   * 않는다.
+   *
+   * <p>이벤트 값이 예약과 맞지 않으면(슬롯·대기 불일치, 승계 예약이 아님, 아직 EXPIRED가 아님) 예외로 전부 롤백한다.
+   *
+   * @param eventId 원인 이벤트. 이력의 event_id로 남는다
+   * @param slotId 이벤트의 slotId
+   * @param expiredReservationId 만료·포기된 승계 예약
+   * @param waitlistId 이벤트의 waitlistId. 만료된 예약의 대기와 같아야 한다
+   */
+  @Transactional(propagation = Propagation.MANDATORY)
+  public void assignAfterOfferExpired(
+      UUID eventId, Long slotId, Long expiredReservationId, Long waitlistId) {
+    // 만료된 예약의 user_id·slot_id·type·waitlist_id는 바뀌지 않고, EXPIRED는 끝 상태라 잠그지 않고 읽어도 정확하다.
+    // 이 트랜잭션의 첫 일반 SELECT라 여기서 스냅샷이 고정된다. 만료 트랜잭션은 이벤트 발행 전에 커밋됐으므로 보인다.
+    Reservation expired =
+        reservationRepository
+            .findById(expiredReservationId)
+            .orElseThrow(
+                () ->
+                    new IllegalStateException(
+                        "expired reservation not found reservationId=" + expiredReservationId));
+    if (!expired.getSlotId().equals(slotId)
+        || expired.getType() != ReservationType.SUCCESSION
+        || !waitlistId.equals(expired.getWaitlistId())
+        || expired.getStatus() != ReservationStatus.EXPIRED) {
+      throw new IllegalStateException(
+          "event does not match expired reservation slotId="
+              + slotId
+              + " waitlistId="
+              + waitlistId
+              + " reservationId="
+              + expiredReservationId
+              + " reservationSlotId="
+              + expired.getSlotId()
+              + " reservationType="
+              + expired.getType()
+              + " reservationWaitlistId="
+              + expired.getWaitlistId()
+              + " reservationStatus="
+              + expired.getStatus());
+    }
+
+    // 배정받을 사람 말고는 users 행을 건드리는 사람이 없다
+    assignNext(eventId, slotId, List.of(), expiredReservationId);
+  }
+
+  /**
    * 이 슬롯의 승계 대기 자리 1개를 다음 순번에게 배정하고 새 승계 예약 id를 돌려준다. 대기자가 없으면 빈 값이다.
    *
    * <p>승계 만료(#71)도 이 메서드로 다음 순번에게 넘긴다. 배정 말고도 users 행을 건드리는 사람(알림을 받는 취소자 등)이 있으면
@@ -104,7 +155,7 @@ public class SuccessionService {
    */
   Optional<Long> assignNext(
       UUID eventId, Long slotId, Collection<Long> otherUserIds, Long causeId) {
-    // 1. 잠그지 않고 대기열을 읽어 잠글 사람을 정한다. 이 SELECT가 스냅샷을 고정한다.
+    // 1. 잠그지 않고 대기열을 읽어 잠글 사람을 정한다. 스냅샷은 호출 쪽의 첫 일반 SELECT(원인 예약 조회)에서 이미 고정됐다.
     List<QueueEntry> queue = waitlistRepository.findWaitingQueue(slotId);
     SortedSet<Long> lockedUserIds = new TreeSet<>(otherUserIds);
     queue.forEach(entry -> lockedUserIds.add(entry.getUserId()));

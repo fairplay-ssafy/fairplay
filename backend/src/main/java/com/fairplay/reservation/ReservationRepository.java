@@ -9,11 +9,12 @@ import org.springframework.data.repository.query.Param;
 
 public interface ReservationRepository extends JpaRepository<Reservation, Long> {
 
+  /** 기한이 지난 HELD 예약(일반·승계)의 id. 만료 Scheduler가 한 건씩 처리한다 (docs/erd.md "만료 Scheduler"). */
   @Query(
       value =
-          "SELECT id FROM reservation WHERE status = 'HELD' AND expires_at <= NOW(6) AND type = 'NORMAL' ORDER BY expires_at, id",
+          "SELECT id FROM reservation WHERE status = 'HELD' AND expires_at <= NOW(6) ORDER BY expires_at, id",
       nativeQuery = true)
-  java.util.List<Long> findExpiredNormalIds();
+  java.util.List<Long> findExpiredHeldIds();
 
   @Modifying(clearAutomatically = true)
   @Query(
@@ -21,6 +22,17 @@ public interface ReservationRepository extends JpaRepository<Reservation, Long> 
           "UPDATE reservation SET status = 'EXPIRED', close_reason = 'TIMEOUT', closed_at = NOW(6) WHERE id = :id AND type = 'NORMAL' AND status = 'HELD' AND expires_at <= NOW(6)",
       nativeQuery = true)
   int expireNormalIfDue(@Param("id") Long id);
+
+  /**
+   * 기한이 지난 승계 HELD 예약을 EXPIRED(TIMEOUT)로 바꾼다. 상태·기한은 최신 커밋 값과 DB NOW(6)으로 판정한다. 0이면 이미 HELD가
+   * 아니거나(결제 승인·무료 수락·포기) 기한 전이다.
+   */
+  @Modifying(clearAutomatically = true)
+  @Query(
+      value =
+          "UPDATE reservation SET status = 'EXPIRED', close_reason = 'TIMEOUT', closed_at = NOW(6) WHERE id = :id AND type = 'SUCCESSION' AND status = 'HELD' AND expires_at <= NOW(6)",
+      nativeQuery = true)
+  int expireSuccessionIfDue(@Param("id") Long id);
 
   @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
   @Query("SELECT r FROM Reservation r WHERE r.id = :id")
