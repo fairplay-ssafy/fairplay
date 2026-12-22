@@ -10,9 +10,11 @@ record NotificationMessage(String title, String body) {
   private static final DateTimeFormatter START_AT_FORMAT =
       DateTimeFormatter.ofPattern("M/d (E) HH:mm", Locale.KOREAN);
 
+  /** 유료면 결제를, 무료면 결제 없이 예약 확정(수락)을 안내한다 (docs/api-spec.md 8번). */
   static NotificationMessage offered(NotificationTarget target) {
+    String action = target.free() ? "분 안에 예약을 확정하세요" : "분 안에 결제하세요";
     return new NotificationMessage(
-        "자리가 잡혀 있어요", facilityAndTime(target) + SEPARATOR + target.holdMinutes() + "분 안에 결제하세요");
+        "자리가 잡혀 있어요", facilityAndTime(target) + SEPARATOR + target.holdMinutes() + action);
   }
 
   static NotificationMessage offerExpired(NotificationTarget target) {
