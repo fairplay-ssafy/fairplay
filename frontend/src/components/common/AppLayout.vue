@@ -1,13 +1,18 @@
 <script setup lang="ts">
 import { RouterView } from 'vue-router'
 
+import { useNotificationPolling } from '@/composables/useNotificationPolling'
+import { useAuthStore } from '@/stores/useAuthStore'
 import TabBar from './TabBar.vue'
+
+const auth = useAuthStore()
+useNotificationPolling()
 </script>
 
 <template>
   <div class="app-frame">
     <div class="app-body">
-      <RouterView />
+      <RouterView :key="$route.name === 'notifications' ? auth.user?.userId : undefined" />
     </div>
     <TabBar v-if="$route.meta.tab" :active="$route.meta.tab" />
   </div>

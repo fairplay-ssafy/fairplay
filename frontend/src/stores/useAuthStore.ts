@@ -14,6 +14,7 @@ export type AuthUser = Pick<MeResponse, 'userId' | 'name'>
 export const useAuthStore = defineStore('auth', () => {
   const status = ref<AuthStatus>('idle')
   const user = ref<AuthUser | null>(null)
+  const loadError = ref<Error | null>(null)
   let pending: Promise<void> | null = null
 
   /** 화면에 부르는 이름 (규칙은 utils/format.ts toDisplayName). "님"은 쓰는 쪽에서 붙인다 */
@@ -31,7 +32,10 @@ export const useAuthStore = defineStore('auth', () => {
     } catch (error) {
       if (isSettled()) return
       if (error instanceof ApiError && error.code === 'UNAUTHORIZED') markSignedOut()
-      else status.value = 'unknown'
+      else {
+        loadError.value = error instanceof Error ? error : null
+        status.value = 'unknown'
+      }
     }
   }
 
@@ -45,14 +49,16 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   function markSignedIn({ userId, name }: AuthUser): void {
+    loadError.value = null
     user.value = { userId, name }
     status.value = 'signedIn'
   }
 
   function markSignedOut(): void {
+    loadError.value = null
     user.value = null
     status.value = 'signedOut'
   }
 
-  return { status, user, displayName, ensureLoaded, markSignedIn, markSignedOut }
+  return { status, user, loadError, displayName, ensureLoaded, markSignedIn, markSignedOut }
 })

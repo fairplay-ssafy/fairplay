@@ -13,7 +13,7 @@ interface UsePollingOptions {
  * 실패해도 마지막 data를 남기고 같은 주기로 계속한다. 컴포넌트 setup에서만 부른다.
  */
 export function usePolling<T>(
-  fn: () => Promise<T>,
+  fn: (interval: boolean) => Promise<T>,
   intervalMs: number,
   { enabled = true }: UsePollingOptions = {},
 ) {
@@ -25,13 +25,12 @@ export function usePolling<T>(
   // 가장 최근 요청의 번호. 응답이 왔을 때 번호가 다르면 이미 지난 요청이라 버린다
   let latestRequest = 0
 
-  /** 새로 조회한다. 진행 중인 요청의 결과는 버린다. 멈춘 상태(enabled가 거짓)면 아무 일도 하지 않는다 */
-  async function refresh(): Promise<void> {
+  async function fetchData(interval: boolean): Promise<void> {
     if (!isMounted || !toValue(enabled)) return
     clearTimeout(timer)
     const request = ++latestRequest
     try {
-      const result = await fn()
+      const result = await fn(interval)
       if (request !== latestRequest) return
       error.value = null
       data.value = result
@@ -40,7 +39,13 @@ export function usePolling<T>(
       error.value = reason instanceof Error ? reason : new Error(String(reason))
     }
     // 위에서 값을 바꾸는 사이 enabled가 꺼지거나 새 조회가 시작됐으면 예약하지 않는다
-    if (request === latestRequest && !document.hidden) timer = setTimeout(refresh, intervalMs)
+    if (request === latestRequest && !document.hidden)
+      timer = setTimeout(() => void fetchData(true), intervalMs)
+  }
+
+  /** 새로 조회한다. 진행 중인 요청의 결과는 버린다. 멈춘 상태(enabled가 거짓)면 아무 일도 하지 않는다 */
+  function refresh(): Promise<void> {
+    return fetchData(false)
   }
 
   function stop(): void {

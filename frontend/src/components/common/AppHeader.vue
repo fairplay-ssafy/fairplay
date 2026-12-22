@@ -4,14 +4,19 @@ import { RouterLink } from 'vue-router'
 
 import symbolUrl from '@/assets/fairplay-symbol.svg'
 import { useAuthStore } from '@/stores/useAuthStore'
+import { useNotificationStore } from '@/stores/useNotificationStore'
 import AppIcon from './AppIcon.vue'
 
 /** title이 없으면 제목 자리에 FairPlay 심볼을 보여 준다 (홈) */
-const { title, unreadCount = 0 } = defineProps<{ title?: string; unreadCount?: number }>()
+const { title } = defineProps<{ title?: string }>()
 
 const auth = useAuthStore()
+const notifications = useNotificationStore()
 
-const bellLabel = computed(() => (unreadCount > 0 ? `알림, 안 읽은 알림 ${unreadCount}개` : '알림'))
+const unreadCount = computed(() => notifications.unreadCount)
+const bellLabel = computed(() =>
+  unreadCount.value > 0 ? `알림, 안 읽은 알림 ${unreadCount.value}개` : '알림',
+)
 </script>
 
 <template>
@@ -53,7 +58,7 @@ const bellLabel = computed(() => (unreadCount > 0 ? `알림, 안 읽은 알림 $
       <AppIcon name="bell" :size="20" />
       <span
         v-if="unreadCount > 0"
-        class="type-label absolute top-(--fp-space-2) left-[22px] flex h-[18px] min-w-[18px] items-center justify-center rounded-(--fp-radius-full) bg-(--fp-feedback-danger) px-(--fp-space-4) text-(--fp-text-inverse)"
+        class="type-label absolute top-(--fp-space-2) right-0 flex h-[18px] min-w-[18px] items-center justify-center rounded-(--fp-radius-full) bg-(--fp-text-danger) px-(--fp-space-4) text-(--fp-text-inverse)"
       >
         {{ unreadCount }}
       </span>

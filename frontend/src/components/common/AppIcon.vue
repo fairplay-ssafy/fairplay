@@ -1,5 +1,5 @@
 <script lang="ts">
-// Lucide 아이콘 (라이선스: public/lucide-LICENSE.txt). Figma Design에서 내보낸 path 그대로다.
+// Lucide 아이콘 (라이선스: public/lucide-LICENSE.txt).
 const icons = {
   house: {
     box: 21,
@@ -34,6 +34,16 @@ const icons = {
     ],
   },
   back: { box: 22, stroke: 1.65, paths: ['M13.75 16.5L8.25 11L13.75 5.5'] },
+  handover: {
+    box: 24,
+    stroke: 2,
+    paths: ['M8 3 4 7l4 4', 'M4 7h16', 'm16 8 4 4-4 4', 'M20 17H4'],
+  },
+  refund: {
+    box: 24,
+    stroke: 2,
+    paths: ['M3 12a9 9 0 1 1 2.63 6.36', 'M3 4v8h8', 'M12 7v5l3 2'],
+  },
   search: {
     box: 18,
     stroke: 1.35,

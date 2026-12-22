@@ -53,6 +53,7 @@ export type WaitlistStatus =
 
 export type ReservationType = 'NORMAL' | 'SUCCESSION'
 export type PaymentStatus = 'REQUESTED' | 'PENDING' | 'APPROVED' | 'FAILED' | 'REFUNDED'
+export type NotificationType = 'OFFERED' | 'OFFER_EXPIRED' | 'HANDED_OVER' | 'REFUNDED'
 export type CloseReason = 'USER_CANCEL' | 'TIMEOUT' | 'ABANDONED'
 /** 확정 예약 취소 뒤 자리가 갈 곳. 대기가 있으면 WAITLIST, 없으면 OPEN (실제 배정은 비동기) */
 export type HandOver = 'WAITLIST' | 'OPEN'
@@ -208,6 +209,22 @@ export interface CancelReservationResponse {
   handOver: HandOver
   /** 환불한 승인 결제 금액(원). 승인 결제가 없었으면(무료) 0 */
   refundAmount: number
+}
+
+/** GET /api/me/notifications (docs/api-spec.md 8번) */
+export interface Notification {
+  notificationId: number
+  type: NotificationType
+  title: string
+  body: string
+  reservationId: number | null
+  read: boolean
+  createdAt: string
+}
+
+export interface NotificationListResponse {
+  unreadCount: number
+  items: Notification[]
 }
 
 /** GET /api/me/waitlists의 항목 (docs/api-spec.md 7번). 해당하지 않는 필드도 null로 온다 */
