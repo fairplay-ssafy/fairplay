@@ -9,6 +9,19 @@ import org.springframework.data.repository.query.Param;
 
 public interface ReservationRepository extends JpaRepository<Reservation, Long> {
 
+  @Query(
+      value =
+          "SELECT id FROM reservation WHERE status = 'HELD' AND expires_at <= NOW(6) AND type = 'NORMAL' ORDER BY expires_at, id",
+      nativeQuery = true)
+  java.util.List<Long> findExpiredNormalIds();
+
+  @Modifying(clearAutomatically = true)
+  @Query(
+      value =
+          "UPDATE reservation SET status = 'EXPIRED', close_reason = 'TIMEOUT', closed_at = NOW(6) WHERE id = :id AND type = 'NORMAL' AND status = 'HELD' AND expires_at <= NOW(6)",
+      nativeQuery = true)
+  int expireNormalIfDue(@Param("id") Long id);
+
   @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
   @Query("SELECT r FROM Reservation r WHERE r.id = :id")
   Optional<Reservation> findByIdForUpdate(@Param("id") Long id);
