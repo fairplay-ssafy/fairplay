@@ -2,3 +2,14 @@
 fairplay:
   hold:
     minutes: 1
+  facility:
+    seed:
+      # backend/에서 실행하는 기준의 상대 경로
+      path: ${FAIRPLAY_FACILITY_SEED_PATH:../data/raw/서울시 체육시설 공공서비스예약 정보.json}
+      source-updated-at: ${FAIRPLAY_FACILITY_SEED_SOURCE_UPDATED_AT:2026-12-21}
+  demo:
+    fee-review-path: ${FAIRPLAY_DEMO_FEE_REVIEW_PATH:../data/demo-facility-review.json}
+    # 주말 요금·운영 시간을 쓰는 공휴일(YYYY-MM-DD, 쉼표 구분). 토·일은 적지 않는다
+    holidays: ${FAIRPLAY_DEMO_HOLIDAYS:2026-12-25,2027-01-01}
+    # 시연 계정 공통 비밀번호. 로컬 시연용 기본값이며 실제 비밀값이 아니다
+    password: ${FAIRPLAY_DEMO_PASSWORD:fairplay-demo1}

@@ -26,6 +26,12 @@ cd backend && ./gradlew bootRun
 cd frontend && npm ci && npm run dev
 ```
 
+시연 데이터(시설·7일 뒤까지의 슬롯·시연 계정)를 넣고 띄우려면:
+
+```bash
+cd backend && ./gradlew bootRun --args='--spring.profiles.active=local,demo'
+```
+
 자세한 내용은 [CONTRIBUTING.md](./CONTRIBUTING.md).
 
 ## 문서

@@ -59,4 +59,19 @@ public class User extends BaseEntity {
     this.notifyOptIn = notifyOptIn;
     this.status = UserStatus.ACTIVE;
   }
+
+  /** 시연 계정(demo profile). 가입 화면으로 만든 계정과 is_demo로 구분한다. */
+  public static User demo(
+      String email, String passwordHash, String name, LocalDateTime termsAgreedAt) {
+    User user =
+        User.builder()
+            .email(email)
+            .passwordHash(passwordHash)
+            .name(name)
+            .termsAgreedAt(termsAgreedAt)
+            .notifyOptIn(true)
+            .build();
+    user.isDemo = true;
+    return user;
+  }
 }
