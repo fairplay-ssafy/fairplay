@@ -4,6 +4,8 @@ import com.fairplay.facility.dto.RuleAnswerResponse;
 import com.fairplay.global.error.BusinessException;
 import com.fairplay.global.error.ErrorCode;
 import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -16,6 +18,11 @@ import org.springframework.stereotype.Service;
 @Slf4j
 @Service
 class RuleService {
+
+  /** 노쇼를 묻는 질문은 인용도 노쇼를 말해야 한다. LLM이 본인 확인 규정을 노쇼 규정으로 읽는 일이 있다. */
+  private static final Pattern NO_SHOW = Pattern.compile("노쇼|미이용|불참");
+
+  private static final Pattern PHONE = Pattern.compile("0\\d{1,2}-\\d{3,4}-\\d{4}|1\\d{3}-\\d{4}");
 
   private final RuleFacilityReader ruleFacilityReader;
   private final LlmClient llmClient;
@@ -45,7 +52,7 @@ class RuleService {
             .find(facilityId)
             .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
     if (facility.noticeText() == null || facility.noticeText().isBlank()) {
-      return new RuleAnswerResponse.Unanswered(facility.phone());
+      return new RuleAnswerResponse.Unanswered(phoneOf(facility));
     }
 
     String notice = truncate(facility.noticeText(), noticeMaxChars);
@@ -56,6 +63,10 @@ class RuleService {
     }
     if (!quoteVerifier.amountsAreQuoted(answer.answer(), quotes)) {
       return unanswered(facilityId, facility, "unquoted-amount");
+    }
+    if (NO_SHOW.matcher(question).find()
+        && quotes.stream().noneMatch(quote -> NO_SHOW.matcher(quote.excerpt()).find())) {
+      return unanswered(facilityId, facility, "no-show-not-quoted");
     }
 
     // 서버가 붙이는 앱 정책 문구는 안내문 인용이 아니므로 위의 숫자 확인 뒤에 붙인다
@@ -73,7 +84,16 @@ class RuleService {
   private static RuleAnswerResponse unanswered(
       Long facilityId, RuleFacilityReader.Row facility, String reason) {
     log.info("rule question unanswered facilityId={} reason={}", facilityId, reason);
-    return new RuleAnswerResponse.Unanswered(facility.phone());
+    return new RuleAnswerResponse.Unanswered(phoneOf(facility));
+  }
+
+  /** 원본 값에는 번호가 두 개이거나 가려진 값(***)도 있다. 첫 번호 하나만 내리고, 번호가 없으면 null이다. */
+  private static String phoneOf(RuleFacilityReader.Row facility) {
+    if (facility.phone() == null) {
+      return null;
+    }
+    Matcher matcher = PHONE.matcher(facility.phone());
+    return matcher.find() ? matcher.group() : null;
   }
 
   private static boolean mentionsCancel(String question, List<LlmClient.Quote> quotes) {
@@ -82,7 +102,9 @@ class RuleService {
   }
 
   private static boolean mentionsCancel(String text) {
-    return text.contains("취소") || text.contains("환불");
+    // 직권취소는 시설이 예약을 없애는 제재라 이용자의 취소·환불 안내를 붙일 일이 아니다
+    String rest = text.replaceAll("직권\\s*취소", "");
+    return rest.contains("취소") || rest.contains("환불");
   }
 
   private static String duration(int minutes) {

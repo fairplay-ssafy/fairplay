@@ -114,6 +114,48 @@ class RuleServiceTest {
     verify(llmClient).ask(eq(NOTICE.substring(0, 18)), anyString());
   }
 
+  @Test
+  @DisplayName("노쇼 질문은 인용에 노쇼를 말하는 문장이 없으면 answered false다")
+  void noShowNotQuoted() {
+    facility("예약자가 현장에 없으면 즉시 퇴장 조치됩니다.");
+    llm("퇴장돼요.", "예약자가 현장에 없으면 즉시 퇴장 조치됩니다.");
+
+    assertThat(service.ask(1L, "노쇼하면 어떻게 돼요?")).isInstanceOf(RuleAnswerResponse.Unanswered.class);
+  }
+
+  @Test
+  @DisplayName("노쇼 질문은 인용이 노쇼를 말하면 답한다")
+  void noShowQuoted() {
+    facility("무단 미이용 3회는 1개월 이용 정지입니다.");
+    llm("1개월 정지돼요.", "무단 미이용 3회는 1개월 이용 정지입니다.");
+
+    assertThat(service.ask(1L, "노쇼하면 어떻게 돼요?")).isInstanceOf(RuleAnswerResponse.Answered.class);
+  }
+
+  @Test
+  @DisplayName("직권취소만 있는 인용에는 앱 정책 문구를 붙이지 않는다")
+  void forcedCancelDoesNotAppendPolicy() {
+    facility("부정 사용이 적발되면 직권취소 됩니다.");
+    llm("양도할 수 없어요.", "부정 사용이 적발되면 직권취소 됩니다.");
+
+    assertThat(answerOf(service.ask(1L, "양도돼요?"))).isEqualTo("양도할 수 없어요.");
+  }
+
+  @Test
+  @DisplayName("전화번호는 첫 번호 하나만 내리고, 번호가 아니면 null이다")
+  void phoneFormat() {
+    String[][] cases = {
+      {"02-300-5576, 02-304-3216", "02-300-5576"},
+      {"***, ***", null},
+      {null, null}
+    };
+    for (String[] c : cases) {
+      given(reader.find(1L)).willReturn(Optional.of(new RuleFacilityReader.Row(c[0], null)));
+
+      assertThat(service.ask(1L, "주차돼요?")).isEqualTo(new RuleAnswerResponse.Unanswered(c[1]));
+    }
+  }
+
   private void facility(String notice) {
     given(reader.find(1L))
         .willReturn(Optional.of(new RuleFacilityReader.Row("02-000-0000", notice)));
