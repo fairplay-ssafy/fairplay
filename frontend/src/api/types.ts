@@ -54,6 +54,8 @@ export type WaitlistStatus =
 export type ReservationType = 'NORMAL' | 'SUCCESSION'
 export type PaymentStatus = 'REQUESTED' | 'PENDING' | 'APPROVED' | 'FAILED' | 'REFUNDED'
 export type CloseReason = 'USER_CANCEL' | 'TIMEOUT' | 'ABANDONED'
+/** 확정 예약 취소 뒤 자리가 갈 곳. 대기가 있으면 WAITLIST, 없으면 OPEN (실제 배정은 비동기) */
+export type HandOver = 'WAITLIST' | 'OPEN'
 
 export interface ServerTimeResponse {
   serverTime: string
@@ -101,4 +103,13 @@ export interface MyReservationDetailResponse {
   latestPayment: { paymentId: number; status: PaymentStatus; amount: number } | null
   /** 승계 예약의 원래 대기. NORMAL이면 null */
   waitlist: { waitlistId: number; status: WaitlistStatus } | null
+}
+
+/** POST /api/reservations/{reservationId}/cancel (docs/api-spec.md 5번) */
+export interface CancelReservationResponse {
+  reservationId: number
+  status: ReservationStatus
+  handOver: HandOver
+  /** 환불한 승인 결제 금액(원). 승인 결제가 없었으면(무료) 0 */
+  refundAmount: number
 }
