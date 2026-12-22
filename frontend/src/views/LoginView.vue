@@ -137,7 +137,7 @@ async function submit(): Promise<void> {
     >
       <RouterLink
         :to="{ name: 'demo-users', query: redirectQuery }"
-        class="type-caption-strong px-(--fp-space-12) pt-(--fp-space-12) pb-(--fp-space-4) text-(--fp-text-brand)"
+        class="type-caption-strong inline-flex min-h-[44px] items-center px-(--fp-space-12) text-(--fp-text-brand)"
       >
         시연 계정으로 바로 들어가기 ›
       </RouterLink>

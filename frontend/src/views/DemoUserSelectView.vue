@@ -61,7 +61,7 @@ async function select(user: DemoUser): Promise<void> {
   <NavHeader title="" fallback="/login" />
   <main class="flex flex-1 flex-col bg-(--fp-bg-subtle) px-(--fp-space-20) pt-(--fp-space-24)">
     <h1 class="type-title-m text-(--fp-text-primary)">누구로 시작할까요?</h1>
-    <p class="type-caption mt-(--fp-space-4) text-(--fp-text-secondary)">
+    <p class="type-caption mt-(--fp-space-12) text-(--fp-text-secondary)">
       시연용 계정을 선택해 바로 들어갈 수 있어요.
     </p>
 
