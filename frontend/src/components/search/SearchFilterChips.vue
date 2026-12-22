@@ -64,11 +64,8 @@ const toggles = computed(() => [
       <li>
         <!-- 네이티브 select를 칩 위에 투명하게 겹쳐 둔다 -->
         <label class="date-chip relative flex h-[44px] items-center">
-          <span
-            class="chip type-body-s-strong"
-            :class="{ 'chip-selected': filters.date !== null }"
-            aria-hidden="true"
-          >
+          <!-- 날짜는 항상 적용되는 조건이라 오늘이어도 선택 모양이다 (Figma Design SEARCH b·c·d) -->
+          <span class="chip chip-selected type-body-s-strong" aria-hidden="true">
             {{ dateLabel(selectedDate) }}
           </span>
           <select
