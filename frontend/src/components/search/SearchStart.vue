@@ -26,7 +26,7 @@ const examples = ['지역 + 종목 · 강남 풋살', '시설 이름 · 구립 �
         </h2>
         <button
           type="button"
-          class="type-caption-strong flex h-[44px] shrink-0 cursor-pointer items-center text-(--fp-text-secondary) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--fp-border-brand)"
+          class="type-caption-strong flex h-[44px] shrink-0 cursor-pointer items-center text-(--fp-text-brand) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--fp-border-brand)"
           @click="clear"
         >
           전체 삭제
@@ -59,7 +59,9 @@ const examples = ['지역 + 종목 · 강남 풋살', '시설 이름 · 구립 �
             class="flex min-h-[48px] items-center gap-(--fp-space-12) text-(--fp-text-secondary) focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--fp-border-brand)"
           >
             <AppIcon name="search" :size="18" />
-            <span class="type-body-m break-keep text-(--fp-text-primary)">{{ item.label }}</span>
+            <span class="type-body-m-strong break-keep text-(--fp-text-primary)">{{
+              item.label
+            }}</span>
           </RouterLink>
         </li>
       </ul>
@@ -76,7 +78,7 @@ const examples = ['지역 + 종목 · 강남 풋살', '시설 이름 · 구립 �
         <li
           v-for="example in examples"
           :key="example"
-          class="type-body-s break-keep text-(--fp-text-primary)"
+          class="type-body-s break-keep text-(--fp-brand-on-subtle)"
         >
           {{ example }}
         </li>
