@@ -32,6 +32,7 @@ class FacilitySeedStoreIntegrationTest {
   @Autowired JdbcTemplate jdbc;
   @Autowired FacilitySeedConverter converter;
   @Autowired ObjectMapper mapper;
+  @Autowired FacilityNoticeParser noticeParser;
 
   @Test
   @DisplayName("같은 시설의 두 코트를 재적재하면 시설과 코트 ID 및 시설 부가 정보를 유지한다")
@@ -54,15 +55,21 @@ class FacilitySeedStoreIntegrationTest {
                 new SpaceGroup("B코트", "테니스장", null, "ISSUE20B", List.of())));
     LocalDate date = LocalDate.of(2026, 12, 1);
 
-    store.save(facility, date);
+    store.save(facility, date, "{\"facilityStatus\":\"첫 안내\"}");
     var first = joined(key);
     assertThat(first).hasSize(2);
     assertThat(first)
         .extracting(row -> row.get("facility_id"))
         .containsOnly(first.getFirst().get("facility_id"));
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT info_json->>'$.facilityStatus' FROM facility WHERE source_key = ?",
+                String.class,
+                key))
+        .isEqualTo("첫 안내");
     jdbc.update(
         "UPDATE facility SET info_json = JSON_OBJECT('fixture', 1) WHERE source_key = ?", key);
-    store.save(facility, date);
+    store.save(facility, date, "{\"facilityStatus\":\"새 자동 안내\"}");
 
     assertThat(joined(key)).isEqualTo(first);
     assertThat(
@@ -83,13 +90,18 @@ class FacilitySeedStoreIntegrationTest {
   @DisplayName("실제 원본 파일을 적재하면 집계가 맞고 물리 코트마다 공간 한 건을 저장한다")
   void loadsEntireSnapshot(CapturedOutput output) throws Exception {
     var path = Path.of("..", "data", "raw", "서울시 체육시설 공공서비스예약 정보.json");
-    var loader = new FacilitySeedLoader(mapper, converter, store, path.toString(), "2026-12-01");
+    var loader =
+        new FacilitySeedLoader(
+            mapper, converter, store, noticeParser, path.toString(), "2026-12-01");
 
     loader.run(new DefaultApplicationArguments());
 
     assertThat(output)
         .containsPattern(
             "facility seed complete total=757 excluded=249 succeeded=[1-9]\\d* held=[1-9]\\d* failed=0");
+    assertThat(output)
+        .containsPattern(
+            "facility fees parsed=[1-9]\\d* storedFacilities=46 complete=\\d+ unconfirmed=\\d+ deferredFacilities=\\d+ ratePercent=");
     assertThat(
             jdbc.queryForObject(
                 """
