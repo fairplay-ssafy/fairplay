@@ -191,3 +191,16 @@ export interface CancelReservationResponse {
   /** 환불한 승인 결제 금액(원). 승인 결제가 없었으면(무료) 0 */
   refundAmount: number
 }
+
+/** GET /api/me/waitlists의 항목 (docs/api-spec.md 7번). 해당하지 않는 필드도 null로 온다 */
+export type MyWaitlistItem = { waitlistId: number; slot: ReservationSlot } & (
+  | { status: 'WAITING'; reservationId: null; expiresAt: null; rank: number; ahead: number }
+  | { status: 'OFFERED'; reservationId: number; expiresAt: string; rank: null; ahead: null }
+)
+
+export interface MyWaitlistListResponse {
+  /** WAITING·OFFERED 수 */
+  activeCount: number
+  limit: number
+  items: MyWaitlistItem[]
+}
