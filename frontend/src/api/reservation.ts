@@ -1,5 +1,6 @@
 import { http, unwrap } from './client'
 import type {
+  ActiveReservationListResponse,
   ApiResponse,
   CancelReservationResponse,
   MyReservationDetailResponse,
@@ -11,6 +12,18 @@ import type {
 export function getMyReservations(tab: ReservationTab): Promise<MyReservationListResponse> {
   return unwrap(
     http.get<ApiResponse<MyReservationListResponse>>('/me/reservations', { params: { tab } }),
+  )
+}
+
+/**
+ * GET /api/me/reservations/active — 홈 결제 필요 카드(HELD만). 홈은 공개 화면이라
+ * 401이어도 로그인 화면으로 보내지 않는다 (api/me.ts getMe와 같다)
+ */
+export function getMyActiveReservations(): Promise<ActiveReservationListResponse> {
+  return unwrap(
+    http.get<ApiResponse<ActiveReservationListResponse>>('/me/reservations/active', {
+      skipUnauthorizedHandler: true,
+    }),
   )
 }
 

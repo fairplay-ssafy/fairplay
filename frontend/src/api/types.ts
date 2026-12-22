@@ -183,6 +183,24 @@ export interface MyReservationListResponse {
   items: MyReservationListItem[]
 }
 
+/** 홈 결제 필요 카드의 항목. HELD만 온다 (docs/api-spec.md 6번 GET /api/me/reservations/active) */
+export interface ActiveReservationItem {
+  reservationId: number
+  type: ReservationType
+  /** 무료 일반 예약은 null */
+  expiresAt: string | null
+  slot: ReservationSlot
+  /** 결제할 금액(원). 슬롯 가격이다 */
+  amount: number
+  /** 결제가 없으면 null */
+  latestPaymentStatus: PaymentStatus | null
+}
+
+/** GET /api/me/reservations/active 200. 결제가 필요한 예약이 없으면 items가 빈 배열이다 */
+export interface ActiveReservationListResponse {
+  items: ActiveReservationItem[]
+}
+
 /** POST /api/reservations/{reservationId}/cancel (docs/api-spec.md 5번) */
 export interface CancelReservationResponse {
   reservationId: number

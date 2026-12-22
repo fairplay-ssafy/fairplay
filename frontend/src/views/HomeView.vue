@@ -4,6 +4,7 @@ import { RouterLink } from 'vue-router'
 
 import AppHeader from '@/components/common/AppHeader.vue'
 import AppIcon from '@/components/common/AppIcon.vue'
+import HomeActiveReservations from '@/components/reservation/HomeActiveReservations.vue'
 import { SPORT_CHIPS } from '@/constants/sports'
 import { useAuthStore } from '@/stores/useAuthStore'
 
@@ -36,7 +37,11 @@ const greeting = computed(() =>
       <span class="type-body-m truncate">시설, 지역, 종목으로 찾기</span>
     </RouterLink>
 
-    <!-- 결제 필요 카드 (#62) -->
+    <!-- 결제 필요 카드 (#62). 다른 사용자의 카드가 남지 않게 로그인했을 때만 그리고, 사용자가 바뀌면 새로 만든다 -->
+    <HomeActiveReservations
+      v-if="auth.status === 'signedIn' && auth.user"
+      :key="auth.user.userId"
+    />
 
     <!-- 한 줄 가로 스크롤. 누르는 영역은 44px, 보이는 칩은 36px -->
     <nav aria-label="종목" class="mt-(--fp-space-12) overflow-x-auto [scrollbar-width:none]">
