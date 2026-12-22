@@ -227,6 +227,14 @@ export interface NotificationListResponse {
   items: Notification[]
 }
 
+/** POST /api/slots/{slotId}/waitlist 201 (docs/api-spec.md 7번). rank는 내 순번, ahead는 내 앞 인원 */
+export interface WaitlistResponse {
+  waitlistId: number
+  status: 'WAITING'
+  rank: number
+  ahead: number
+}
+
 /** GET /api/me/waitlists의 항목 (docs/api-spec.md 7번). 해당하지 않는 필드도 null로 온다 */
 export type MyWaitlistItem = { waitlistId: number; slot: ReservationSlot } & (
   | { status: 'WAITING'; reservationId: null; expiresAt: null; rank: number; ahead: number }
