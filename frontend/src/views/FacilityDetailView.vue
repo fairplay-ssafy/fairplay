@@ -1,17 +1,25 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import { useRoute, useRouter, type LocationQuery } from 'vue-router'
 
 import { getServerTimeOffsetMs } from '@/api/client'
 import { getFacility, getFacilitySlots } from '@/api/facility'
-import { ApiError, type FacilityDetailResponse, type FacilitySlot } from '@/api/types'
+import { createReservation } from '@/api/reservation'
+import {
+  ApiError,
+  type FacilityDetailResponse,
+  type FacilitySlot,
+  type SlotFullData,
+} from '@/api/types'
 import EmptyState from '@/components/common/EmptyState.vue'
 import NavHeader from '@/components/common/NavHeader.vue'
 import SlotCard from '@/components/common/SlotCard.vue'
 import FacilityInfoPanel from '@/components/facility/FacilityInfoPanel.vue'
+import SlotFullSheet from '@/components/facility/SlotFullSheet.vue'
 import { POLLING_INTERVAL_MS, usePolling } from '@/composables/usePolling'
 import { useWaitlistRegistration } from '@/composables/useWaitlistRegistration'
 import { useAuthStore } from '@/stores/useAuthStore'
+import { useToastStore } from '@/stores/useToastStore'
 import { addDays, formatDateChip, formatPrice, toSeoulDate } from '@/utils/format'
 
 /**
@@ -22,6 +30,7 @@ import { addDays, formatDateChip, formatPrice, toSeoulDate } from '@/utils/forma
 const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
+const toast = useToastStore()
 
 type FacilityTab = 'slots' | 'info'
 
@@ -234,9 +243,94 @@ function requireSignIn(): boolean {
   return false
 }
 
-function onReserve(): void {
+/** 예약 요청이 진행 중인 슬롯. 요청이 끝나고 화면을 옮기거나 다시 조회할 때까지 그 카드 버튼을 막는다 */
+const reservingSlotIds = ref(new Set<number>())
+
+function isSlotBusy(slotId: number): boolean {
+  return reservingSlotIds.value.has(slotId) || isRegistering(slotId)
+}
+
+/** 선착순에 밀렸을 때 연 시트의 내용. 닫혀도 지우지 않아 닫히는 동안 내용이 남는다 */
+const slotFull = shallowRef<{ slot: FacilitySlot; waitingCount: number; message: string } | null>(
+  null,
+)
+const isSlotFullSheetOpen = ref(false)
+
+function isSlotFullData(data: unknown): data is SlotFullData {
+  return (
+    typeof data === 'object' &&
+    data !== null &&
+    'waitingCount' in data &&
+    typeof data.waitingCount === 'number' &&
+    Number.isInteger(data.waitingCount) &&
+    data.waitingCount >= 0
+  )
+}
+
+async function onReserve(slot: FacilitySlot): Promise<void> {
   if (!requireSignIn()) return
-  // 예약 요청과 마감 시트는 #46
+  // 다른 슬롯의 예약 요청이 진행 중이어도 무시한다 (먼저 누른 쪽의 결과로 화면이 옮겨 간다)
+  if (reservingSlotIds.value.size > 0 || isSlotBusy(slot.slotId)) return
+  reservingSlotIds.value.add(slot.slotId)
+  try {
+    const reservation = await createReservation(slot.slotId)
+    // 무료 슬롯은 서버가 바로 확정한다 (docs/api-spec.md 5번). 이동이 끝날 때까지 버튼을 막아 둔다
+    await router.push(
+      reservation.status === 'CONFIRMED'
+        ? { name: 'reservation-detail', params: { reservationId: reservation.reservationId } }
+        : { name: 'payment', params: { reservationId: reservation.reservationId } },
+    )
+  } catch (reason) {
+    // 401은 로그인 화면으로 이동하므로 토스트를 띄우지 않는다
+    if (reason instanceof ApiError && reason.code === 'UNAUTHORIZED') return
+    if (reason instanceof ApiError && reason.code === 'DAILY_LIMIT_EXCEEDED') {
+      toast.error(reason.message)
+      return
+    }
+    if (reason instanceof ApiError && reason.code === 'SLOT_FULL' && isSlotFullData(reason.data)) {
+      slotFull.value = { slot, waitingCount: reason.data.waitingCount, message: reason.message }
+      isSlotFullSheetOpen.value = true
+    } else {
+      // 마감인데 대기 인원이 없거나 형식이 다르면 시트 없이 서버 문구만 알린다
+      toast.error(reason instanceof Error ? reason.message : String(reason))
+    }
+    await refreshSlots()
+  } finally {
+    reservingSlotIds.value.delete(slot.slotId)
+  }
+}
+
+const slotListHeading = useTemplateRef<HTMLElement>('slotListHeading')
+
+/**
+ * 포커스가 갈 곳을 잃었으면 그 슬롯 카드의 버튼·링크로, 카드도 없으면(날짜를 바꿈 등) 목록 제목으로 보낸다.
+ * 닫히는 시트(사라지는 동안 inert) 안에 남은 포커스도 잃은 것으로 본다. 사용자가 옮긴 포커스는 그대로 둔다
+ */
+async function restoreSlotFocus(slotId: number): Promise<void> {
+  await nextTick()
+  const active = document.activeElement
+  if (active && active !== document.body && active.isConnected && !active.closest('[inert]')) {
+    return
+  }
+  const button = document
+    .getElementById(`facility-slot-${slotId}`)
+    ?.querySelector<HTMLElement>('a, button')
+  ;(button ?? slotListHeading.value)?.focus({ preventScroll: true })
+}
+
+// 시트를 열었던 [예약]은 다시 조회되며 [대기 등록]으로 바뀌어 사라지므로 닫힌 뒤 포커스를 정한다
+watch(isSlotFullSheetOpen, (isOpen) => {
+  const slotId = slotFull.value?.slot.slotId
+  if (!isOpen && slotId !== undefined) void restoreSlotFocus(slotId)
+})
+
+/** 시트 [대기 등록하기]: 시트를 닫고(토스트가 시트 버튼을 가린다) 뒤 카드의 [대기 등록]에 진행을 보인다 */
+async function onSlotFullRegister(slot: FacilitySlot): Promise<void> {
+  isSlotFullSheetOpen.value = false
+  if (!requireSignIn()) return
+  await registerSlotWaitlist(slot.slotId)
+  // 등록 뒤 다시 조회되면 [대기 등록]이 [내 순번 보기] 링크로 바뀌어 포커스가 또 사라진다
+  await restoreSlotFocus(slot.slotId)
 }
 
 function onWaitlist(slot: FacilitySlot): void {
@@ -380,7 +474,9 @@ const todaySummary = computed(() => {
           class="flex min-h-[44px] items-center justify-between gap-(--fp-space-12) px-(--fp-space-20)"
         >
           <p
-            class="type-caption-strong min-w-0 flex-1 wrap-anywhere break-keep text-(--fp-text-secondary)"
+            ref="slotListHeading"
+            tabindex="-1"
+            class="type-caption-strong min-w-0 flex-1 wrap-anywhere break-keep text-(--fp-text-secondary) outline-none"
           >
             {{ listHeading }}
           </p>
@@ -431,10 +527,10 @@ const todaySummary = computed(() => {
           v-else-if="slots"
           class="mt-(--fp-space-4) flex flex-col gap-(--fp-space-16) px-(--fp-space-20) pb-(--fp-space-20)"
         >
-          <li v-for="slot in slots" :key="slot.slotId">
+          <li v-for="slot in slots" :id="`facility-slot-${slot.slotId}`" :key="slot.slotId">
             <SlotCard
               :item="slot"
-              :loading="isRegistering(slot.slotId)"
+              :loading="isSlotBusy(slot.slotId)"
               @reserve="onReserve"
               @waitlist="onWaitlist"
             />
@@ -458,6 +554,15 @@ const todaySummary = computed(() => {
 
       <FacilityInfoPanel v-else-if="tab === 'info'" :facility="facility" />
     </div>
+
+    <SlotFullSheet
+      v-if="slotFull"
+      v-model:open="isSlotFullSheetOpen"
+      :item="slotFull.slot"
+      :waiting-count="slotFull.waitingCount"
+      :description="slotFull.message"
+      @register="onSlotFullRegister"
+    />
   </main>
 
   <!-- 상세를 불러오는 중. 보이는 로딩 표시는 두지 않는다 (SearchView와 같음) -->

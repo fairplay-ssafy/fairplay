@@ -5,8 +5,17 @@ import type {
   CancelReservationResponse,
   MyReservationDetailResponse,
   MyReservationListResponse,
+  ReservationResponse,
   ReservationTab,
 } from './types'
+
+/**
+ * POST /api/reservations — 선착순 예약. 201(새로 잡음)과 200(진행 중인 내 예약 반환)을 같게 다룬다.
+ * 409 SLOT_FULL이면 ApiError.data가 SlotFullData다
+ */
+export function createReservation(slotId: number): Promise<ReservationResponse> {
+  return unwrap(http.post<ApiResponse<ReservationResponse>>('/reservations', { slotId }))
+}
 
 /** GET /api/me/reservations?tab=upcoming|past — 내 예약 목록. 예정·지난 판정과 정렬은 서버가 한다 */
 export function getMyReservations(tab: ReservationTab): Promise<MyReservationListResponse> {

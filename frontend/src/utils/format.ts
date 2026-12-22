@@ -32,11 +32,11 @@ function toSeoulParts(iso: string): SeoulParts {
   }
 }
 
-/** 이용 일시: `12/5 (금) 21:00 – 23:00` */
+/** 이용 일시: `12/5 (금) 21:00 – 23:00`. 다음 날 00:00에 끝나면 `12/5 (금) 22:00 – 24:00` */
 export function formatSlotPeriod(startAt: string, endAt: string): string {
   const start = toSeoulParts(startAt)
-  const end = toSeoulParts(endAt)
-  return `${start.month}/${start.day} (${start.weekday}) ${start.time} – ${end.time}`
+  const end = toSeoulParts(endAt).time
+  return `${start.month}/${start.day} (${start.weekday}) ${start.time} – ${end === '00:00' ? '24:00' : end}`
 }
 
 /** 슬롯 시간: `17:00 – 19:00`. 다음 날 00:00에 끝나면 `22:00 – 24:00` */
