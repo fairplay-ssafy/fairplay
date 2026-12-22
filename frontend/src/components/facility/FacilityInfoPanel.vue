@@ -249,7 +249,10 @@ const source = computed(() => {
           size="medium"
           :href="telHref"
         >
-          전화 {{ phone }}
+          <!-- 버튼 안이 flex라 글자 사이 공백이 사라지지 않게 한 덩어리로 감싼다 -->
+          <span
+            >전화 <span class="whitespace-nowrap">{{ phone }}</span></span
+          >
         </AppButton>
       </div>
     </section>
