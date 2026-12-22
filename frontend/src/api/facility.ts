@@ -1,5 +1,12 @@
 import { http, unwrap } from './client'
-import type { ApiResponse, FacilityListResponse, FacilitySearchParams } from './types'
+import type {
+  ApiResponse,
+  FacilityDetailResponse,
+  FacilityListResponse,
+  FacilitySearchParams,
+  FacilitySlotListResponse,
+  FacilitySlotParams,
+} from './types'
 
 /** GET /api/facilities — 시설 검색. 빈 값은 보내지 않는다. date는 보내지 않아 서버 기본(오늘)을 쓴다 */
 export function searchFacilities(params: FacilitySearchParams): Promise<FacilityListResponse> {
@@ -7,4 +14,24 @@ export function searchFacilities(params: FacilitySearchParams): Promise<Facility
   if (params.q) query.q = params.q
   if (params.sport) query.sport = params.sport
   return unwrap(http.get<ApiResponse<FacilityListResponse>>('/facilities', { params: query }))
+}
+
+/** GET /api/facilities/{facilityId} — 시설 상세 · 시설 정보. 없거나 숨긴 시설이면 404 NOT_FOUND */
+export function getFacility(facilityId: number): Promise<FacilityDetailResponse> {
+  return unwrap(http.get<ApiResponse<FacilityDetailResponse>>(`/facilities/${facilityId}`))
+}
+
+/** GET /api/facilities/{facilityId}/slots — 슬롯 목록. 빈 값은 보내지 않아 서버 기본(첫 번째 공간, 오늘)을 쓴다 */
+export function getFacilitySlots(
+  facilityId: number,
+  params: FacilitySlotParams,
+): Promise<FacilitySlotListResponse> {
+  const query: FacilitySlotParams = {}
+  if (params.spaceId !== undefined) query.spaceId = params.spaceId
+  if (params.date) query.date = params.date
+  return unwrap(
+    http.get<ApiResponse<FacilitySlotListResponse>>(`/facilities/${facilityId}/slots`, {
+      params: query,
+    }),
+  )
 }

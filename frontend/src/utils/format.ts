@@ -39,6 +39,13 @@ export function formatSlotPeriod(startAt: string, endAt: string): string {
   return `${start.month}/${start.day} (${start.weekday}) ${start.time} – ${end.time}`
 }
 
+/** 슬롯 시간: `17:00 – 19:00`. 다음 날 00:00에 끝나면 `22:00 – 24:00` */
+export function formatTimeRange(startAt: string, endAt: string): string {
+  const start = toSeoulParts(startAt).time
+  const end = toSeoulParts(endAt).time
+  return `${start} – ${end === '00:00' ? '24:00' : end}`
+}
+
 /** 월/일 시각: `12/5 20:00` */
 export function formatMonthDayTime(iso: string): string {
   const { month, day, time } = toSeoulParts(iso)
@@ -74,4 +81,31 @@ const KOREAN_NAME_OF_THREE = /^[가-힣]{3}$/
 /** 화면에 부르는 이름. 한글 세 글자면 성을 뺀다 (김민수 → 민수). "님"은 쓰는 쪽에서 붙인다 */
 export function toDisplayName(name: string): string {
   return KOREAN_NAME_OF_THREE.test(name) ? name.slice(1) : name
+}
+
+const SEOUL_DATE = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Asia/Seoul',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+})
+
+/** 시각(ms)의 서울 날짜: `2026-12-05`. 오늘은 기기 시계가 아니라 X-Server-Time 보정값으로 구해 넘긴다 */
+export function toSeoulDate(epochMs: number): string {
+  const parts = SEOUL_DATE.formatToParts(new Date(epochMs))
+  const get = (type: Intl.DateTimeFormatPartTypes): string =>
+    parts.find((part) => part.type === type)?.value ?? ''
+  return `${get('year')}-${get('month')}-${get('day')}`
+}
+
+/** 날짜(yyyy-MM-dd)에 days일을 더한다: addDays('2026-12-31', 1) → `2027-01-01` */
+export function addDays(date: string, days: number): string {
+  const [year = 0, month = 1, day = 1] = date.split('-').map(Number)
+  return new Date(Date.UTC(year, month - 1, day + days)).toISOString().slice(0, 10)
+}
+
+/** 날짜 칩: `12/5 (금)` (날짜만 있는 yyyy-MM-dd를 서울 날짜로 본다) */
+export function formatDateChip(date: string): string {
+  const { month, day, weekday } = toSeoulParts(`${date}T00:00:00+09:00`)
+  return `${month}/${day} (${weekday})`
 }
