@@ -60,6 +60,12 @@ management:
 
 # 정책값 (요구사항 명세서 1-1). 시연 모드는 application-demo.yml에서 덮어쓴다
 fairplay:
+  facility:
+    seed:
+      # local/demo 시작 시 적재. 원본 JSON 경로를 비워 두면 실행하지 않는다.
+      path: ${FAIRPLAY_FACILITY_SEED_PATH:}
+      # 확인한 원본 스냅샷 기준일(YYYY-MM-DD). 다운로드 파일 수정일과 구분한다.
+      source-updated-at: ${FAIRPLAY_FACILITY_SEED_SOURCE_UPDATED_AT:}
   hold:
     minutes: 10
   cancel:
