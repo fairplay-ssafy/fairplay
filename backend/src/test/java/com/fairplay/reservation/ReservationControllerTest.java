@@ -1,6 +1,7 @@
 package com.fairplay.reservation;
 
 import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -12,12 +13,16 @@ import com.fairplay.global.error.BusinessException;
 import com.fairplay.global.error.ErrorCode;
 import com.fairplay.reservation.domain.ReservationStatus;
 import com.fairplay.reservation.domain.ReservationType;
+import com.fairplay.reservation.dto.CancelReservationResponse;
+import com.fairplay.reservation.dto.HandOver;
 import com.fairplay.reservation.dto.HoldResult;
 import com.fairplay.reservation.dto.ReservationResponse;
 import com.fairplay.reservation.dto.SlotFullData;
 import java.time.OffsetDateTime;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.context.annotation.Import;
@@ -25,6 +30,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 @WebMvcTest(ReservationController.class)
 @Import({
@@ -37,6 +43,7 @@ class ReservationControllerTest {
 
   private static final Long USER_ID = 17L;
   private static final Long SLOT_ID = 507L;
+  private static final Long RESERVATION_ID = 9001L;
   private static final ReservationResponse RESERVATION =
       new ReservationResponse(
           9001L,
@@ -151,5 +158,77 @@ class ReservationControllerTest {
                 .SecurityMockMvcRequestPostProcessors.csrf())
         .contentType(MediaType.APPLICATION_JSON)
         .content(body);
+  }
+
+  @Test
+  @DisplayName("확정 예약을 취소하면 200과 명세의 필드 4개를 준다")
+  void cancelReturnsOk() throws Exception {
+    given(reservationService.cancel(USER_ID, RESERVATION_ID))
+        .willReturn(
+            new CancelReservationResponse(
+                RESERVATION_ID, ReservationStatus.CANCELLED, HandOver.WAITLIST, 6000));
+
+    mockMvc
+        .perform(cancelRequest().with(login()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.code").value("OK"))
+        .andExpect(jsonPath("$.data.length()").value(4))
+        .andExpect(jsonPath("$.data.reservationId").value(9001))
+        .andExpect(jsonPath("$.data.status").value("CANCELLED"))
+        .andExpect(jsonPath("$.data.handOver").value("WAITLIST"))
+        .andExpect(jsonPath("$.data.refundAmount").value(6000));
+  }
+
+  @ParameterizedTest
+  @EnumSource(
+      value = ErrorCode.class,
+      names = {"NOT_FOUND", "FORBIDDEN", "INVALID_STATE", "CANCEL_DEADLINE_PASSED"})
+  @DisplayName("취소할 수 없으면 명세의 상태와 코드·문구를 준다")
+  void cancelReturnsError(ErrorCode errorCode) throws Exception {
+    willThrow(new BusinessException(errorCode))
+        .given(reservationService)
+        .cancel(USER_ID, RESERVATION_ID);
+
+    mockMvc
+        .perform(cancelRequest().with(login()))
+        .andExpect(status().is(errorCode.getStatus().value()))
+        .andExpect(jsonPath("$.code").value(errorCode.name()))
+        .andExpect(jsonPath("$.message").value(errorCode.getMessage()));
+  }
+
+  @Test
+  @DisplayName("로그인하지 않고 취소하면 401 UNAUTHORIZED를 주고 취소를 시도하지 않는다")
+  void cancelRejectsWithoutLogin() throws Exception {
+    mockMvc
+        .perform(cancelRequest())
+        .andExpect(status().isUnauthorized())
+        .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+
+    verifyNoInteractions(reservationService);
+  }
+
+  @Test
+  @DisplayName("로그인했어도 CSRF 토큰 없이 취소하면 403을 주고 취소를 시도하지 않는다")
+  void cancelRejectsWithoutCsrf() throws Exception {
+    mockMvc
+        .perform(post("/api/reservations/{reservationId}/cancel", RESERVATION_ID).with(login()))
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+
+    verifyNoInteractions(reservationService);
+  }
+
+  private static MockHttpServletRequestBuilder cancelRequest() {
+    return post("/api/reservations/{reservationId}/cancel", RESERVATION_ID)
+        .with(
+            org.springframework.security.test.web.servlet.request
+                .SecurityMockMvcRequestPostProcessors.csrf());
+  }
+
+  private static RequestPostProcessor login() {
+    return org.springframework.security.test.web.servlet.request
+        .SecurityMockMvcRequestPostProcessors.authentication(
+        org.springframework.security.authentication.UsernamePasswordAuthenticationToken
+            .authenticated(new com.fairplay.user.LoginUser(USER_ID), null, java.util.List.of()));
   }
 }

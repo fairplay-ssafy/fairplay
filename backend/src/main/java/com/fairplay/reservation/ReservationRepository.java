@@ -3,6 +3,7 @@ package com.fairplay.reservation;
 import com.fairplay.reservation.domain.Reservation;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -29,4 +30,44 @@ public interface ReservationRepository extends JpaRepository<Reservation, Long> 
       value = "SELECT COUNT(*) FROM waitlist WHERE slot_id = :slotId AND status = 'WAITING'",
       nativeQuery = true)
   int countWaiting(@Param("slotId") Long slotId);
+
+  /**
+   * 내 CONFIRMED 예약을 이용 시작 deadlineMinutes분 전까지만 CANCELLED(USER_CANCEL)로 바꾼다. 바뀐 행 수를 돌려준다.
+   *
+   * <p>상태와 마감을 한 문장에서 DB 시각 NOW(6)으로 판정한다. 0이면 이미 CONFIRMED가 아니거나 마감이 지났다. user_id 조건은 소유자
+   * 검사가 빠져도 남의 예약을 바꾸지 못하게 하는 안전장치다.
+   */
+  @Modifying(clearAutomatically = true)
+  @Query(
+      value =
+          "UPDATE reservation r JOIN slot s ON s.id = r.slot_id "
+              + "SET r.status = 'CANCELLED', r.closed_at = NOW(6), r.close_reason = 'USER_CANCEL' "
+              + "WHERE r.id = :reservationId AND r.user_id = :userId AND r.status = 'CONFIRMED' "
+              + "AND NOW(6) < s.start_at - INTERVAL :deadlineMinutes MINUTE",
+      nativeQuery = true)
+  int cancelIfConfirmedBeforeDeadline(
+      @Param("reservationId") Long reservationId,
+      @Param("userId") Long userId,
+      @Param("deadlineMinutes") int deadlineMinutes);
+
+  /**
+   * 이 슬롯에 WAITING 대기가 있는지를 잠금 읽기(FOR SHARE)로 본다. 슬롯 행을 잠근 뒤에 부른다.
+   *
+   * <p>일반 SELECT는 트랜잭션 앞쪽에서 고정된 스냅샷을 읽어, 슬롯 잠금을 기다리는 동안 커밋된 대기 등록을 놓친다. 잠금 읽기는 최신
+   * 커밋 값을 본다.
+   *
+   * <p>대신 {@code idx_waitlist_queue}에 다음 키까지 간격 잠금이 걸려, 이 취소가 커밋될 때까지 뒤쪽 슬롯의 대기 등록 INSERT가
+   * 잠깐 기다릴 수 있다. 취소의 마지막 쿼리라 교착은 없다(adr/58-reservation-cancel-lock-and-handover.md).
+   */
+  default boolean existsWaitingForShare(Long slotId) {
+    return waitingFlagForShare(slotId) == 1;
+  }
+
+  /** MySQL EXISTS는 0·1 정수라 boolean으로 바로 받지 못한다. {@link #existsWaitingForShare}로 부른다. */
+  @Query(
+      value =
+          "SELECT EXISTS (SELECT 1 FROM waitlist "
+              + "WHERE slot_id = :slotId AND status = 'WAITING' LIMIT 1 FOR SHARE)",
+      nativeQuery = true)
+  int waitingFlagForShare(@Param("slotId") Long slotId);
 }

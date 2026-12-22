@@ -33,4 +33,9 @@ public interface SlotRepository extends JpaRepository<Slot, Long> {
   @Modifying(clearAutomatically = true)
   @Query("UPDATE Slot s SET s.remaining = s.remaining - 1 WHERE s.id = :slotId AND s.remaining > 0")
   int decreaseRemaining(@Param("slotId") Long slotId);
+
+  /** 확정 예약 취소로 생긴 자리를 승계 대기 자리로 1 늘린다. 슬롯 행을 잠근 뒤에 부른다. */
+  @Modifying(clearAutomatically = true)
+  @Query("UPDATE Slot s SET s.pendingAssignment = s.pendingAssignment + 1 WHERE s.id = :slotId")
+  int increasePendingAssignment(@Param("slotId") Long slotId);
 }

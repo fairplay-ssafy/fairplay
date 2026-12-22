@@ -3,13 +3,17 @@ package com.fairplay.reservation;
 import com.fairplay.global.error.BusinessException;
 import com.fairplay.global.error.ErrorCode;
 import com.fairplay.global.response.ApiResponse;
+import com.fairplay.reservation.dto.CancelReservationResponse;
 import com.fairplay.reservation.dto.CreateReservationRequest;
 import com.fairplay.reservation.dto.HoldResult;
 import com.fairplay.reservation.dto.ReservationResponse;
+import com.fairplay.user.LoginUser;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -34,5 +38,15 @@ public class ReservationController {
     HoldResult result = reservationService.hold(user.userId(), request.slotId());
     HttpStatus status = result.created() ? HttpStatus.CREATED : HttpStatus.OK;
     return ResponseEntity.status(status).body(ApiResponse.ok(result.reservation()));
+  }
+
+  /** POST /api/reservations/{reservationId}/cancel — 확정 예약 취소 + 모의 환불 (docs/api-spec.md 5번). 본문이 없다. */
+  @PostMapping("/{reservationId}/cancel")
+  public ApiResponse<CancelReservationResponse> cancel(
+      @AuthenticationPrincipal LoginUser user, @PathVariable Long reservationId) {
+    if (user == null) {
+      throw new BusinessException(ErrorCode.UNAUTHORIZED);
+    }
+    return ApiResponse.ok(reservationService.cancel(user.userId(), reservationId));
   }
 }
