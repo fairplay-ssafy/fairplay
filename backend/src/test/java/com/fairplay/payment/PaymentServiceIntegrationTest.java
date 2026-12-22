@@ -216,7 +216,7 @@ class PaymentServiceIntegrationTest {
   void unsupported() {
     jdbc.update("UPDATE slot SET price=0");
     error(() -> service.pay(user, reservation, request("APPROVE")), ErrorCode.INVALID_STATE);
-    error(() -> service.pay(user, reservation, request("DELAY")), ErrorCode.INVALID_INPUT);
+    error(() -> service.pay(user, reservation, request("DELAY")), ErrorCode.INVALID_STATE);
     assertThat(count("payment")).isZero();
   }
 
@@ -251,5 +251,47 @@ class PaymentServiceIntegrationTest {
     assertThat(state()).isEqualTo("HELD");
     assertThat(count("payment")).isZero();
     assertThat(count("status_history")).isZero();
+  }
+
+  @Autowired DelayedPaymentService delayed;
+  @Autowired PaymentQueryService query;
+
+  @Test
+  @DisplayName("지연 승인은 확정하고 같은 키는 최초 PENDING을 재현한다")
+  void delayedApproval() {
+    var req = request("DELAY");
+    var first = service.pay(user, reservation, req);
+    assertThat(first.status()).isEqualTo(PaymentStatus.PENDING);
+    error(() -> service.pay(user, reservation, request("APPROVE")), ErrorCode.PAYMENT_IN_PROGRESS);
+    assertThat(count("payment")).isEqualTo(1);
+    delayed.process(first.paymentId());
+    assertThat(query.get(user, first.paymentId()).status()).isEqualTo(PaymentStatus.PENDING);
+    jdbc.update("UPDATE payment SET pg_respond_at=NOW(6)-INTERVAL 1 SECOND");
+    delayed.process(first.paymentId());
+    assertThat(query.get(user, first.paymentId()).status()).isEqualTo(PaymentStatus.APPROVED);
+    assertThat(state()).isEqualTo("CONFIRMED");
+    assertThat(service.pay(user, reservation, req)).isEqualTo(first);
+    delayed.process(first.paymentId());
+    assertThat(count("status_history")).isEqualTo(4);
+    error(() -> query.get(other, first.paymentId()), ErrorCode.FORBIDDEN);
+    error(() -> query.get(user, Long.MAX_VALUE), ErrorCode.NOT_FOUND);
+  }
+
+  @Test
+  @DisplayName("기한 뒤 HELD 승인은 환불하고 알림은 한 번 생성한다")
+  void delayedRefund() {
+    var first = service.pay(user, reservation, request("DELAY"));
+    jdbc.update("UPDATE payment SET pg_respond_at=NOW(6)-INTERVAL 1 SECOND");
+    jdbc.update("UPDATE reservation SET expires_at=NOW(6)-INTERVAL 1 SECOND");
+    delayed.process(first.paymentId());
+    var result = query.get(user, first.paymentId());
+    assertThat(result.status()).isEqualTo(PaymentStatus.REFUNDED);
+    assertThat(result.refundReason()).isEqualTo("LATE_APPROVAL");
+    assertThat(result.refundedAt()).isNotNull();
+    assertThat(result.respondedAt()).isNotNull();
+    assertThat(state()).isEqualTo("HELD");
+    delayed.process(first.paymentId());
+    assertThat(count("notification")).isEqualTo(1);
+    assertThat(count("status_history")).isEqualTo(3);
   }
 }

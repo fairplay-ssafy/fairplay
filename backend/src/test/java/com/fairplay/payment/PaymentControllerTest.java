@@ -27,6 +27,7 @@ import org.springframework.test.web.servlet.MockMvc;
 class PaymentControllerTest {
   @Autowired MockMvc mvc;
   @MockitoBean PaymentService service;
+  @MockitoBean PaymentQueryService query;
 
   String valid(String scenario) {
     return "{\"scenario\":\""
@@ -61,13 +62,29 @@ class PaymentControllerTest {
   }
 
   @Test
-  @DisplayName("DELAY 입력은 scenario 필드 오류를 반환한다")
+  @DisplayName("지원하지 않는 입력은 scenario 필드 오류를 반환한다")
   void delay() throws Exception {
-    mvc.perform(request(valid("DELAY")))
+    mvc.perform(request(valid("INVALID")))
         .andExpect(status().isBadRequest())
         .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
         .andExpect(jsonPath("$.data.fields[0].field").value("scenario"));
     verifyNoInteractions(service);
+  }
+
+  @Test
+  @DisplayName("지연 결제는 PENDING과 202를 반환한다")
+  void pending() throws Exception {
+    given(service.pay(eq(17L), eq(1L), any()))
+        .willReturn(
+            new PaymentResponse(
+                43L,
+                PaymentStatus.PENDING,
+                ReservationStatus.HELD,
+                java.time.OffsetDateTime.parse("2026-12-22T16:00:00+09:00")));
+    mvc.perform(request(valid("DELAY")))
+        .andExpect(status().isAccepted())
+        .andExpect(jsonPath("$.data.status").value("PENDING"))
+        .andExpect(jsonPath("$.data.paymentId").value(43));
   }
 
   @Test
