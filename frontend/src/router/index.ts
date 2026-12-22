@@ -74,7 +74,8 @@ const router = createRouter({
           name: 'facility-rules',
           component: FacilityRulesView,
         },
-        { path: 'pay/:reservationId', name: 'payment', component: PaymentView },
+        // 숫자가 아닌 id는 서버에 보내지 않는다(not-found → 홈). meta.tab이 없어 탭바를 숨긴다
+        { path: 'pay/:reservationId(\\d+)', name: 'payment', component: PaymentView },
         {
           path: 'reservations',
           name: 'reservations',

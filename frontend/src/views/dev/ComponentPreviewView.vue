@@ -262,6 +262,7 @@ const modals = [
 const modal = ref(modals[0]!)
 const isModalOpen = ref(false)
 const isSheetOpen = ref(false)
+const isTaggedSheetOpen = ref(false)
 const isRequesting = ref(false)
 const willFail = ref(false)
 const confirmCount = ref(0)
@@ -544,6 +545,21 @@ onUnmounted(() => {
     <section class="preview-section">
       <h2 class="type-title-s">BottomSheet</h2>
       <AppButton variant="ghost" size="medium" @click="isSheetOpen = true">시트 열기</AppButton>
+      <AppButton variant="ghost" size="medium" @click="isTaggedSheetOpen = true">
+        태그 있는 시트 열기
+      </AppButton>
+      <BottomSheet
+        v-model:open="isTaggedSheetOpen"
+        title="테스트 결제창"
+        tag="시연용"
+        description="실제 돈은 나가지 않아요. 결제 결과를 골라 주세요"
+      >
+        <template #actions>
+          <AppButton class="w-full" @click="isTaggedSheetOpen = false">
+            이 결과로 결제하기
+          </AppButton>
+        </template>
+      </BottomSheet>
       <BottomSheet
         v-model:open="isSheetOpen"
         title="한발 늦었어요"
