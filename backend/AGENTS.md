@@ -64,6 +64,7 @@ if (slotRepository.decreaseRemaining(slotId) == 0) {
 - 동시성은 `ExecutorService` + `CountDownLatch`로 같은 슬롯에 동시에 요청하고 "초과 예약 0건"을 확인한다.
 - Consumer는 같은 이벤트를 두 번 보내 한 번만 처리되는지 확인한다.
 - 정합성 검사 쿼리(`docs/erd.md`)가 0행인지 테스트 끝에서 확인한다.
+- 새 `@SpringBootTest` 통합 테스트에서는 spring-security-test의 `csrf()`를 쓰지 않는다. `csrf()`는 Spring 컨텍스트의 CSRF 저장소를 바꿔 두어, 같은 컨텍스트를 함께 쓰는 다른 테스트(`LoginIntegrationTest`의 XSRF-TOKEN 쿠키 확인)를 실행 순서에 따라 깨뜨린다. 대신 `GET /api/time`으로 받은 `XSRF-TOKEN` 쿠키를 `X-XSRF-TOKEN` 헤더에 넣는다 (`EventLogIntegrationTest`). `@WebMvcTest`는 컨텍스트가 따로라 `csrf()`를 써도 된다.
 - 이름은 `{대상}Test` / `{대상}IntegrationTest`, `@DisplayName`에 "조건이면 결과"를 한국어로 쓴다.
 
 ## 명령어
