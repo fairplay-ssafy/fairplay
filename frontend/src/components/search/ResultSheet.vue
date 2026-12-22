@@ -37,10 +37,7 @@ let observer: ResizeObserver | null = null
 
 const card = computed(() => (expanded ? null : selected))
 const availableCount = computed(() => items.filter((item) => item.availableSlotCount > 0).length)
-const title = computed(() => {
-  const count = `검색 결과 ${items.length}곳`
-  return !expanded && label ? `${label} · ${count}` : count
-})
+const count = computed(() => `검색 결과 ${items.length}곳`)
 
 // 마우스는 첫 움직임에 손잡이 밖으로 나갈 수 있어, 끄는 동안에는 window에서 듣는다
 function stopListening(): void {
@@ -136,7 +133,14 @@ onBeforeUnmount(() => {
         <span class="h-[4px] w-[40px] rounded-(--fp-radius-full) bg-(--fp-border-strong)" />
       </button>
       <div class="flex items-center justify-between gap-(--fp-space-12) px-(--fp-space-20)">
-        <h2 class="type-body-m-strong min-w-0 truncate text-(--fp-text-primary)">{{ title }}</h2>
+        <!-- 검색어가 길면 검색어만 말줄임한다. 결과 수는 항상 보인다 -->
+        <h2 class="type-body-m-strong flex min-w-0 text-(--fp-text-primary)">
+          <template v-if="!expanded && label">
+            <span class="min-w-0 truncate">{{ label }}</span>
+            <span class="shrink-0 whitespace-pre"> · </span>
+          </template>
+          <span class="shrink-0">{{ count }}</span>
+        </h2>
         <p class="type-caption-strong shrink-0 text-(--fp-text-secondary)">
           {{ expanded ? '거리순' : `빈자리 있는 곳 ${availableCount}` }}
         </p>
