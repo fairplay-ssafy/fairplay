@@ -280,7 +280,11 @@ const todaySummary = computed(() => {
     </p>
   </main>
 
-  <main v-else-if="facility" class="flex flex-1 flex-col" :aria-busy="!slots && !slotError">
+  <main
+    v-else-if="facility"
+    class="flex flex-1 flex-col"
+    :aria-busy="tab === 'slots' && !slots && !slotError"
+  >
     <section
       class="flex items-center gap-(--fp-space-12) bg-(--fp-bg-default) px-(--fp-space-20) py-(--fp-space-20)"
     >
@@ -371,7 +375,9 @@ const todaySummary = computed(() => {
         <div
           class="flex min-h-[44px] items-center justify-between gap-(--fp-space-12) px-(--fp-space-20)"
         >
-          <p class="type-caption-strong min-w-0 flex-1 wrap-anywhere text-(--fp-text-secondary)">
+          <p
+            class="type-caption-strong min-w-0 flex-1 wrap-anywhere break-keep text-(--fp-text-secondary)"
+          >
             {{ listHeading }}
           </p>
           <!-- 코트가 2개 이상일 때만. 네이티브 select를 글자처럼 보이게 겹쳐 둔다 -->
@@ -380,7 +386,10 @@ const todaySummary = computed(() => {
             class="space-select type-caption-strong relative flex min-h-[44px] max-w-1/2 min-w-0 items-center text-(--fp-text-brand)"
           >
             <!-- 긴 코트 이름은 줄인다. 전체 이름은 열리는 목록에 보인다 -->
-            <span class="truncate" aria-hidden="true">{{ selectedSpace.name }} ▾</span>
+            <span class="flex min-w-0" aria-hidden="true">
+              <span class="truncate">{{ selectedSpace.name }}</span>
+              <span class="shrink-0">&nbsp;▾</span>
+            </span>
             <select
               class="absolute inset-0 cursor-pointer opacity-0"
               aria-label="코트"
