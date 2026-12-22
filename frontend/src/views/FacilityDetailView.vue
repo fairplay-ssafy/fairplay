@@ -432,7 +432,19 @@ const todaySummary = computed(() => {
           </li>
         </ul>
 
-        <!-- 이용 규정 AI 진입 카드는 #86 -->
+        <div class="px-(--fp-space-20) pb-(--fp-space-20)">
+          <RouterLink
+            :to="{ name: 'facility-rules', params: { facilityId } }"
+            class="focus-ring type-body-s flex min-h-[44px] items-center justify-center rounded-(--fp-radius-md) border border-(--fp-border-default) bg-(--fp-bg-default) px-(--fp-space-16) py-(--fp-space-12) text-center break-keep text-(--fp-text-secondary)"
+          >
+            <span>
+              취소·환불 규정이 궁금하세요?
+              <span class="type-body-s-strong whitespace-nowrap text-(--fp-text-brand)">
+                물어보기 <span aria-hidden="true">›</span>
+              </span>
+            </span>
+          </RouterLink>
+        </div>
       </template>
 
       <!-- 시설 정보 내용은 #39 -->

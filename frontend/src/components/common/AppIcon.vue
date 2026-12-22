@@ -44,6 +44,15 @@ const icons = {
   },
   'chevron-right': { box: 18, stroke: 1.35, paths: ['M6.75 13.5L11.25 9L6.75 4.5'] },
   x: { box: 18, stroke: 1.35, paths: ['M13.5 4.5L4.5 13.5M4.5 4.5L13.5 13.5'] },
+  // Lucide `send` 원본 path (24 좌표계)
+  send: {
+    box: 24,
+    stroke: 1.8,
+    paths: [
+      'M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z',
+      'm21.854 2.147-10.94 10.939',
+    ],
+  },
 }
 
 export type IconName = keyof typeof icons

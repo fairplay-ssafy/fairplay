@@ -310,3 +310,15 @@ export interface FacilitySlotParams {
   /** yyyy-MM-dd. 오늘 ~ +7일 밖이면 400 INVALID_INPUT(fields date) */
   date?: string
 }
+
+/** 답변의 근거. excerpt는 원문 인용이라 줄바꿈·탭이 섞여 올 수 있다 */
+export interface RuleSource {
+  title: string
+  excerpt: string
+}
+
+/** POST /api/facilities/{facilityId}/rules/ask 200 (docs/api-spec.md 9번). answered로 갈라진다 */
+export type RuleAnswerResponse =
+  | { answered: true; answer: string; sources: RuleSource[] }
+  /** 근거를 못 찾은 경우. phone은 전화번호가 없으면 null */
+  | { answered: false; answer: null; sources: []; phone: string | null }
