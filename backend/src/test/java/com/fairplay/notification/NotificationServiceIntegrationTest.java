@@ -11,10 +11,13 @@ import com.fairplay.notification.dto.NotificationResponse;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.util.Map;
+import java.util.TimeZone;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
@@ -79,6 +82,25 @@ class NotificationServiceIntegrationTest {
     assertThat(item.read()).isFalse();
     assertThat(item.createdAt())
         .isEqualTo(OffsetDateTime.parse("2026-12-22T21:30:15.123456+09:00"));
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"UTC", "America/New_York"})
+  @DisplayName("JVM 시간대가 서울이 아니어도 createdAt은 저장한 서울 시각에 +09:00을 붙인 값이다")
+  void mapsCreatedAtRegardlessOfJvmTimeZone(String jvmTimeZone) {
+    insertNotification(userId, "2026-12-22 21:30:15.123456", false);
+    TimeZone original = TimeZone.getDefault();
+    try {
+      TimeZone.setDefault(TimeZone.getTimeZone(jvmTimeZone));
+
+      NotificationResponse item =
+          notificationService.getMyNotifications(userId, null).items().get(0);
+
+      assertThat(item.createdAt())
+          .isEqualTo(OffsetDateTime.parse("2026-12-22T21:30:15.123456+09:00"));
+    } finally {
+      TimeZone.setDefault(original);
+    }
   }
 
   @Test
