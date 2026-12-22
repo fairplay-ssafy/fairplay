@@ -164,7 +164,7 @@ function openCancelConfirm(): void {
 
     <div
       v-if="isConfirmed"
-      class="mt-auto flex flex-col gap-(--fp-space-12) px-(--fp-space-20) pt-(--fp-space-32) pb-(--fp-space-20)"
+      class="mt-auto flex flex-col gap-(--fp-space-16) px-(--fp-space-20) pt-(--fp-space-32) pb-(--fp-space-20)"
     >
       <AppButton class="w-full" :loading="isSharing" @click="share">공유하기</AppButton>
       <AppButton

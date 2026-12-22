@@ -28,7 +28,7 @@ const rows = computed(() => {
   <section
     class="rounded-(--fp-radius-lg) border border-(--fp-border-default) bg-(--fp-bg-default) px-(--fp-space-20) pt-(--fp-space-16) pb-(--fp-space-20)"
   >
-    <h2 class="type-body-l-strong break-keep text-(--fp-text-primary)">
+    <h2 class="type-body-l-strong wrap-anywhere break-keep text-(--fp-text-primary)">
       {{ reservationSlot.facilityName }}
     </h2>
     <dl class="mt-(--fp-space-8) flex flex-col gap-(--fp-space-8)">
