@@ -1,6 +1,12 @@
 <script setup lang="ts">
 import { onMounted, ref, useTemplateRef, watch } from 'vue'
-import { isNavigationFailure, NavigationFailureType, useRouter } from 'vue-router'
+import {
+  isNavigationFailure,
+  NavigationFailureType,
+  useRoute,
+  useRouter,
+  type LocationQuery,
+} from 'vue-router'
 
 import AppIcon from '@/components/common/AppIcon.vue'
 import { useGoBack } from '@/composables/useGoBack'
@@ -8,7 +14,7 @@ import { useGoBack } from '@/composables/useGoBack'
 /**
  * 검색 화면 위쪽의 뒤로 버튼 + 검색창 (Figma Design SEARCH c·d).
  * initialValue: 지금 검색 조건(검색어 또는 종목 이름). 바뀌면 입력값도 바꾼다.
- * 제출하면 `/search?q=…`로 이동한다. 종목(sport)은 빼고 검색어만 남긴다 (adr/36, adr/37)
+ * 제출하면 `/search?q=…`로 이동한다. 종목(sport)은 빼고 필터는 남긴다 (adr/36, adr/37)
  */
 const { initialValue, autofocus = false } = defineProps<{
   initialValue: string
@@ -18,6 +24,7 @@ const { initialValue, autofocus = false } = defineProps<{
 // 지금과 같은 검색어로 다시 제출하면 주소가 바뀌지 않는다. 그때 화면이 다시 조회하도록 알린다 (오류 뒤 다시 시도)
 const emit = defineEmits<{ resubmit: [] }>()
 
+const route = useRoute()
 const router = useRouter()
 const goBack = useGoBack('/')
 
@@ -39,7 +46,9 @@ function submit(): void {
   const q = query.value.trim()
   if (!q) return
   input.value?.blur()
-  void router.push({ name: 'search', query: { q } }).then((failure) => {
+  const next: LocationQuery = { ...route.query, q }
+  delete next.sport
+  void router.push({ name: 'search', query: next }).then((failure) => {
     if (isNavigationFailure(failure, NavigationFailureType.duplicated)) emit('resubmit')
   })
 }

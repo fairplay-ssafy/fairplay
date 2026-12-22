@@ -53,24 +53,27 @@ export function pastReservationNote(item: MyReservationListItem): string | null 
   }
 }
 
-/** 시설 카드의 오늘 빈자리 요약 색. available: 빈자리 있음, waiting: 마감·대기 있음, none: 둘 다 0 */
+/** 시설 카드의 빈자리 요약 색. available: 빈자리 있음, waiting: 마감·대기 있음, none: 둘 다 0 */
 export type FacilityAvailabilityTone = 'available' | 'waiting' | 'none'
 
 /**
  * 시설 카드 상태 문구 (docs/api-spec.md 4번 카드 표시, adr/37).
  * 빈자리가 있으면 "오늘 빈자리 N", 없고 대기가 있으면 "마감 · 대기 N명", 둘 다 0이면 "오늘 빈자리 없음".
+ * 오늘이 아닌 날짜를 골랐으면(otherDate) "오늘"을 뺀다.
  * 0/0은 슬롯이 없는 시설과 모두 마감·대기 없음이 구별되지 않아 어느 쪽에도 맞는 문구를 쓴다.
  */
 export function facilityAvailability(
   item: Pick<FacilitySummary, 'availableSlotCount' | 'waitingCount'>,
+  otherDate = false,
 ): { label: string; tone: FacilityAvailabilityTone } {
+  const prefix = otherDate ? '' : '오늘 '
   if (item.availableSlotCount > 0) {
-    return { label: `오늘 빈자리 ${item.availableSlotCount}`, tone: 'available' }
+    return { label: `${prefix}빈자리 ${item.availableSlotCount}`, tone: 'available' }
   }
   if (item.waitingCount > 0) {
     return { label: `마감 · 대기 ${item.waitingCount}명`, tone: 'waiting' }
   }
-  return { label: '오늘 빈자리 없음', tone: 'none' }
+  return { label: `${prefix}빈자리 없음`, tone: 'none' }
 }
 
 /** 슬롯 카드 상태 문구 색. available: 예약 가능, full: 마감, mine: 내 예약·대기, past: 지난 슬롯 */
