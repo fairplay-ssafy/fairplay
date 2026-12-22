@@ -49,3 +49,22 @@ export function formatMonthDayTime(iso: string): string {
 export function formatPrice(amount: number): string {
   return `${amount.toLocaleString('ko-KR')}원`
 }
+
+const SEOUL_YEAR_MONTH = new Intl.DateTimeFormat('en-US', {
+  timeZone: 'Asia/Seoul',
+  year: 'numeric',
+  month: 'numeric',
+})
+
+/** 월 묶음 키(서울 시간 년-월): `2026-11`. 같은 키끼리 한 묶음이다 */
+export function toMonthKey(iso: string): string {
+  const parts = SEOUL_YEAR_MONTH.formatToParts(new Date(iso))
+  const get = (type: Intl.DateTimeFormatPartTypes): string =>
+    parts.find((part) => part.type === type)?.value ?? ''
+  return `${get('year')}-${get('month')}`
+}
+
+/** 월 묶음 제목: `11월` */
+export function formatMonth(iso: string): string {
+  return `${toSeoulParts(iso).month}월`
+}
