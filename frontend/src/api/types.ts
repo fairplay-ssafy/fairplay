@@ -230,6 +230,37 @@ export interface CancelReservationResponse {
   refundAmount: number
 }
 
+/** 테스트 결제 시나리오 (docs/api-spec.md 5번). 결제창에서 사용자가 고른다 */
+export type PaymentScenario = 'APPROVE' | 'FAIL' | 'DELAY'
+
+/** POST /api/reservations/{reservationId}/payments 요청. idempotencyKey는 결제창을 열 때 만든 UUID */
+export interface CreatePaymentRequest {
+  scenario: PaymentScenario
+  idempotencyKey: string
+}
+
+/**
+ * POST /api/reservations/{reservationId}/payments 200·202 (docs/api-spec.md 5번).
+ * APPROVE 200: APPROVED·CONFIRMED, FAIL 200: FAILED·HELD, DELAY 202: PENDING·HELD.
+ * expiresAt은 예약이 HELD일 때만 온다 (서버가 null 필드를 빼고 보낸다)
+ */
+export interface PaymentResponse {
+  paymentId: number
+  status: PaymentStatus
+  reservationStatus: ReservationStatus
+  expiresAt?: string
+}
+
+/** 결제 409 PAYMENT_EXPIRED의 data. SUCCESSION이면 승계 문구 (PAY-e / PAY-h) */
+export interface PaymentExpiredData {
+  type: ReservationType
+}
+
+/** 결제 409 PAYMENT_IN_PROGRESS의 data. 결과를 기다리는 결제 */
+export interface PaymentInProgressData {
+  paymentId: number
+}
+
 /** GET /api/me/notifications (docs/api-spec.md 8번) */
 export interface Notification {
   notificationId: number
