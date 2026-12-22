@@ -45,12 +45,17 @@ const greeting = computed(() =>
           <RouterLink
             v-if="chip.sport"
             :to="{ name: 'search', query: { sport: chip.sport } }"
-            class="flex h-[44px] items-center"
+            class="chip-target flex h-[44px] items-center"
           >
             <span class="chip type-body-s-strong">{{ chip.label }}</span>
           </RouterLink>
           <!-- 홈은 종목으로 거르지 않으므로 "전체"는 선택 표시만 하고 이동하지 않는다 -->
-          <button v-else type="button" aria-pressed="true" class="flex h-[44px] items-center">
+          <button
+            v-else
+            type="button"
+            aria-pressed="true"
+            class="chip-target flex h-[44px] items-center"
+          >
             <span class="chip chip-selected type-body-s-strong">{{ chip.label }}</span>
           </button>
         </li>
@@ -74,6 +79,16 @@ const greeting = computed(() =>
   background: var(--fp-bg-default);
   color: var(--fp-text-secondary);
   white-space: nowrap;
+}
+
+/* 줄이 overflow-x-auto라 누르는 영역 밖의 포커스 테두리는 잘린다. 보이는 칩 둘레에 그린다 */
+.chip-target:focus-visible {
+  outline: none;
+}
+
+.chip-target:focus-visible .chip {
+  outline: 2px solid var(--fp-border-brand);
+  outline-offset: 2px;
 }
 
 .chip-selected {
