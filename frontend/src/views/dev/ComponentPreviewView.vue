@@ -2,7 +2,12 @@
 import { onUnmounted, ref } from 'vue'
 
 import { getServerTimeOffsetMs } from '@/api/client'
-import { ApiError, type FacilitySummary, type ReservationStatus } from '@/api/types'
+import {
+  ApiError,
+  type FacilitySlot,
+  type FacilitySummary,
+  type ReservationStatus,
+} from '@/api/types'
 import AppButton from '@/components/common/AppButton.vue'
 import type { IconName } from '@/components/common/AppIcon.vue'
 import AppInput from '@/components/common/AppInput.vue'
@@ -12,6 +17,7 @@ import EmptyState from '@/components/common/EmptyState.vue'
 import FacilityCard from '@/components/common/FacilityCard.vue'
 import NavHeader from '@/components/common/NavHeader.vue'
 import QueueBadge from '@/components/common/QueueBadge.vue'
+import SlotCard from '@/components/common/SlotCard.vue'
 import StatusBadge from '@/components/common/StatusBadge.vue'
 import TimerChip from '@/components/common/TimerChip.vue'
 import { useCountdown } from '@/composables/useCountdown'
@@ -125,6 +131,87 @@ const facilitySamples: FacilitySummary[] = [
     waitingCount: 3,
   },
 ]
+
+// SlotCard: 5종 + 무료 예약 가능 · 순번 1번(앞사람 없음) · 순번 없는 대기(OFFERED) · 자정에 끝나는 슬롯
+const slotBase = {
+  price: 6000,
+  waitingCount: 0,
+  myReservationId: null,
+  myWaitlistId: null,
+  myRank: null,
+  myAhead: null,
+}
+const slotSamples: FacilitySlot[] = [
+  {
+    ...slotBase,
+    slotId: 1,
+    startAt: '2026-12-05T17:00:00+09:00',
+    endAt: '2026-12-05T19:00:00+09:00',
+    state: 'AVAILABLE',
+  },
+  {
+    ...slotBase,
+    slotId: 2,
+    startAt: '2026-12-05T17:00:00+09:00',
+    endAt: '2026-12-05T19:00:00+09:00',
+    price: 0,
+    state: 'AVAILABLE',
+  },
+  {
+    ...slotBase,
+    slotId: 3,
+    startAt: '2026-12-05T19:00:00+09:00',
+    endAt: '2026-12-05T21:00:00+09:00',
+    state: 'FULL',
+    waitingCount: 3,
+  },
+  {
+    ...slotBase,
+    slotId: 4,
+    startAt: '2026-12-05T07:00:00+09:00',
+    endAt: '2026-12-05T09:00:00+09:00',
+    state: 'PAST',
+  },
+  {
+    ...slotBase,
+    slotId: 5,
+    startAt: '2026-12-05T19:00:00+09:00',
+    endAt: '2026-12-05T21:00:00+09:00',
+    state: 'MY_RESERVATION',
+    myReservationId: 1,
+  },
+  {
+    ...slotBase,
+    slotId: 6,
+    startAt: '2026-12-05T21:00:00+09:00',
+    endAt: '2026-12-05T23:00:00+09:00',
+    state: 'MY_WAITLIST',
+    waitingCount: 4,
+    myWaitlistId: 77,
+    myRank: 4,
+    myAhead: 3,
+  },
+  {
+    ...slotBase,
+    slotId: 7,
+    startAt: '2026-12-05T21:00:00+09:00',
+    endAt: '2026-12-05T23:00:00+09:00',
+    state: 'MY_WAITLIST',
+    waitingCount: 1,
+    myWaitlistId: 78,
+    myRank: 1,
+    myAhead: 0,
+  },
+  {
+    ...slotBase,
+    slotId: 8,
+    startAt: '2026-12-05T22:00:00+09:00',
+    endAt: '2026-12-06T00:00:00+09:00',
+    state: 'MY_WAITLIST',
+    myWaitlistId: 79,
+  },
+]
+const slotEventLog = ref('')
 
 // 문구는 Figma Design 그대로다
 const modals = [
@@ -452,6 +539,25 @@ onUnmounted(() => {
           />
         </li>
       </ul>
+    </section>
+
+    <section class="preview-section">
+      <h2 class="type-title-s">SlotCard</h2>
+      <ul class="flex w-full flex-col gap-(--fp-space-16)">
+        <li v-for="slot in slotSamples" :key="slot.slotId">
+          <SlotCard
+            :item="slot"
+            @reserve="slotEventLog = `reserve ${slot.slotId}`"
+            @waitlist="slotEventLog = `waitlist ${slot.slotId}`"
+          />
+        </li>
+        <li>
+          <SlotCard :item="slotSamples[0]!" loading />
+        </li>
+      </ul>
+      <p class="type-body-s">
+        마지막 이벤트 <span data-testid="slot-event">{{ slotEventLog || '없음' }}</span>
+      </p>
     </section>
 
     <section class="preview-section">

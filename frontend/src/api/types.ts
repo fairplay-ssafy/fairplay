@@ -220,3 +220,93 @@ export interface FacilityListResponse {
   count: number
   items: FacilitySummary[]
 }
+
+/** 시설의 예약 공간 (docs/api-spec.md 4번 시설 상세 spaces). spaceNo 순으로 온다 */
+export interface FacilitySpace {
+  spaceId: number
+  spaceNo: number
+  name: string
+  /** 종목 (`space.sport` 원본, 예: 테니스장) */
+  sport: string
+}
+
+/** 시설 정보 (`facility.info_json` 그대로). 값이 없는 항목은 키째 빠지고 화면은 그 행을 숨긴다 */
+export interface FacilityInfo {
+  hours?: { season: string; dayType: string; open: string; close: string }[]
+  fees?: { label: string; amount: number }[]
+  feeNote?: string
+  facilityStatus?: string
+  reservationOpen?: string
+}
+
+/** 취소 정책 (앱 정책값). refund는 지금 항상 FULL이다 */
+export interface CancelPolicy {
+  hoursBefore: number
+  refund: string
+}
+
+/** GET /api/facilities/{facilityId} 200 (docs/api-spec.md 4번). 값이 없을 수 있는 필드는 키를 두고 null로 온다 */
+export interface FacilityDetailResponse {
+  facilityId: number
+  name: string
+  areaName: string
+  /** "구 + 시설명" */
+  displayAddress: string
+  lat: number
+  lng: number
+  /** 거리 계산(#34) 전에는 null */
+  distanceKm: number | null
+  phone: string | null
+  /** 상대 경로(예: /images/facility/12.jpg). 사진이 없으면 null */
+  imageUrl: string | null
+  payType: 'PAID' | 'FREE'
+  targetInfo: string | null
+  /** "HH:mm". 오늘 슬롯이 없으면 open·close·minPrice 셋 다 null */
+  todayOpenTime: string | null
+  /** "HH:mm". 다음 날 00:00에 끝나면 "24:00" */
+  todayCloseTime: string | null
+  minPrice: number | null
+  favorite: boolean
+  spaces: FacilitySpace[]
+  info: FacilityInfo
+  cancelPolicy: CancelPolicy
+  sourceUrl: string | null
+  /** 날짜만 (yyyy-MM-dd) */
+  sourceUpdatedAt: string
+}
+
+/** 슬롯 상태 5종. 서버가 계산한다 (docs/api-spec.md 4번 슬롯 목록) */
+export type SlotState = 'AVAILABLE' | 'FULL' | 'PAST' | 'MY_RESERVATION' | 'MY_WAITLIST'
+
+/** 슬롯 목록의 항목. my*는 그 state일 때만 값이 있고 아니면 null. myRank·myAhead는 대기가 WAITING일 때만 있다 */
+export interface FacilitySlot {
+  slotId: number
+  startAt: string
+  endAt: string
+  /** 원 단위. 무료는 0 */
+  price: number
+  state: SlotState
+  /** 이 슬롯의 WAITING 대기 수 (adr/33) */
+  waitingCount: number
+  myReservationId: number | null
+  myWaitlistId: number | null
+  myRank: number | null
+  myAhead: number | null
+}
+
+/** GET /api/facilities/{facilityId}/slots 200. spaceId·date는 서버가 실제로 고른 값이다 */
+export interface FacilitySlotListResponse {
+  facilityId: number
+  /** 파라미터가 없고 ACTIVE 공간도 없으면 null (items는 빈 목록) */
+  spaceId: number | null
+  /** yyyy-MM-dd */
+  date: string
+  items: FacilitySlot[]
+}
+
+/** GET /api/facilities/{facilityId}/slots 요청 파라미터. 없으면 서버 기본(첫 번째 공간, 오늘)을 쓴다 */
+export interface FacilitySlotParams {
+  spaceId?: number
+  /** yyyy-MM-dd. 오늘 ~ +7일 밖이면 400 INVALID_INPUT(fields date) */
+  date?: string
+}

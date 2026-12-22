@@ -60,8 +60,9 @@ const router = createRouter({
           component: SearchView,
           meta: { access: 'public' },
         },
+        // 숫자가 아닌 id는 서버에 보내지 않는다(not-found → 홈)
         {
-          path: 'facilities/:facilityId',
+          path: 'facilities/:facilityId(\\d+)',
           name: 'facility-detail',
           component: FacilityDetailView,
           meta: { access: 'public', tab: 'home' },
