@@ -55,6 +55,8 @@ public class DemoScenarioSeeder {
   /** 시연 사용자에게 예약·대기 이력이 하나도 없을 때만 만든다. */
   @Transactional
   public void seed(Set<LocalDate> holidays) {
+    // 트랜잭션의 첫 쿼리여야 한다. hold()·register()의 1인 한도 검사가 최신 값을 읽고, 잠금 순서(users → slot)가 지켜진다.
+    jdbc.queryForList("SELECT id FROM users WHERE is_demo ORDER BY id FOR UPDATE", Long.class);
     if (hasHistory()) {
       log.info("demo scenario skipped reason=demo_history_exists");
       return;
