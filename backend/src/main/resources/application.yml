@@ -79,3 +79,5 @@ fairplay:
   outbox:
     poll-interval: 1s
     batch-size: 100
+  event-log:
+    props-max-bytes: 2048 # POST /api/events의 props를 직렬화한 UTF-8 크기 한도. 비로그인 공개 API라 둔다 (adr/78-event-props-size-limit.md)
