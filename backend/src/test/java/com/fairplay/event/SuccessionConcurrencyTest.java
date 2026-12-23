@@ -70,6 +70,7 @@ class SuccessionConcurrencyTest {
   private static final String REGISTERED = "REGISTERED";
   private static final String EXPIRED = "EXPIRED";
   private static final String RETRY_NEEDED = "RETRY_NEEDED";
+  private static final String SLOT_AVAILABLE = "SLOT_AVAILABLE";
 
   @Autowired InboxService inboxService;
   @Autowired ReservationService reservationService;
@@ -635,8 +636,9 @@ class SuccessionConcurrencyTest {
   }
 
   /**
-   * 순서를 고정하지 않는다. 배정이 등록보다 먼저 끝나면 1순위를 건너뛴 뒤 대기자가 없어 자리를 승계 대기로 남긴다(자리 개방은 #72). 등록이 배정의
-   * 스냅샷 전에 커밋되면 새 등록자를 미리 잠가 바로 OFFERED, 그 사이에 커밋되면 재시도 예외 뒤 다음 시도에서 OFFERED다.
+   * 순서를 고정하지 않는다. 배정이 등록보다 먼저 끝나면 1순위를 건너뛴 뒤 대기자가 없어 자리를 일반 예약으로 열고(#72), 뒤이은 등록은
+   * slot 잠금 읽기로 남은 자리를 보고 SLOT_AVAILABLE로 거절된다(개방 경로). 등록이 배정의 스냅샷 전에 커밋되면 새 등록자를 미리 잠가 바로
+   * OFFERED, 그 사이에 커밋되면 재시도 예외 뒤 다음 시도에서 OFFERED다(OFFERED 경로).
    */
   @Test
   @DisplayName("같은 슬롯 새 대기 등록과 배정이 동시에 오면 교착 없이, 재시도가 필요해도 다음 시도에서 끝나고 정합성을 지킨다")
@@ -659,6 +661,26 @@ class SuccessionConcurrencyTest {
               () -> registerRecording(newcomerId, slotId, outcomes),
               () -> processRecording(eventId, slotId, cancelledId, outcomes));
       assertThat(failures).as("round %d 예외(교착 등)", round).isEmpty();
+      boolean registered = outcomes.containsKey(REGISTERED);
+      if (!registered) {
+        // 개방 경로: 배정이 먼저 끝나 자리를 열었고, 등록은 남은 자리를 보고 거절됐다
+        assertThat(outcomes)
+            .as("round %d 개방 경로 %s", round, outcomes)
+            .containsExactlyInAnyOrderEntriesOf(Map.of(SLOT_AVAILABLE, 1, PROCESSED, 1));
+        assertThat(inboxCount(eventId)).isEqualTo(1);
+        assertThat(waitlistStatuses(first)).containsExactly("SKIPPED_LIMIT");
+        assertThat(
+                count(
+                    "SELECT COUNT(*) FROM waitlist WHERE user_id = ? AND slot_id = ?",
+                    newcomerId,
+                    slotId))
+            .as("round %d 새 등록자 대기 행", round)
+            .isZero();
+        assertThat(successionHeldWaitlistIds(slotId)).isEmpty();
+        assertThat(slotCounters(slotId)).as("round %d", round).containsExactly(1, 0);
+        paths.merge("opened-before-register", 1, Integer::sum);
+        continue;
+      }
       assertThat(outcomes.get(REGISTERED)).as("round %d 등록 %s", round, outcomes).isEqualTo(1);
       boolean retried = outcomes.containsKey(RETRY_NEEDED);
       if (retried) {
@@ -671,17 +693,11 @@ class SuccessionConcurrencyTest {
       Long newcomer = waitlistIdOf(newcomerId, slotId);
       List<String> statuses = waitlistStatuses(first, newcomer);
       assertThat(statuses.get(0)).as("round %d 1순위", round).isEqualTo("SKIPPED_LIMIT");
-      if (statuses.get(1).equals("OFFERED")) {
-        assertThat(successionHeldWaitlistIds(slotId)).containsExactly(newcomer);
-        assertThat(slotCounters(slotId)).as("round %d", round).containsExactly(0, 0);
-        paths.merge(retried ? "offered-after-retry" : "offered", 1, Integer::sum);
-      } else {
-        assertThat(retried).as("round %d 재시도 뒤에는 배정돼야 함", round).isFalse();
-        assertThat(statuses.get(1)).as("round %d 새 등록자", round).isEqualTo("WAITING");
-        assertThat(successionHeldWaitlistIds(slotId)).isEmpty();
-        assertThat(slotCounters(slotId)).as("round %d", round).containsExactly(0, 1);
-        paths.merge("exhausted-before-register", 1, Integer::sum);
-      }
+      // OFFERED 경로: 등록이 성공했으면 자리가 열리기 전에 들어온 것이라 새 등록자가 배정받는다
+      assertThat(statuses.get(1)).as("round %d 새 등록자", round).isEqualTo("OFFERED");
+      assertThat(successionHeldWaitlistIds(slotId)).containsExactly(newcomer);
+      assertThat(slotCounters(slotId)).as("round %d", round).containsExactly(0, 0);
+      paths.merge(retried ? "offered-after-retry" : "offered", 1, Integer::sum);
     }
     log.info("7c register/assignment race rounds={} paths={}", RACE_ROUNDS, paths);
   }

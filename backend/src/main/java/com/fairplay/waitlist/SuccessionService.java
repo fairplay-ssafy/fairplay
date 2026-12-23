@@ -9,6 +9,7 @@ import com.fairplay.reservation.domain.Reservation;
 import com.fairplay.reservation.domain.ReservationStatus;
 import com.fairplay.reservation.domain.ReservationType;
 import com.fairplay.slot.SlotRepository;
+import com.fairplay.slot.domain.Slot;
 import com.fairplay.user.UserRepository;
 import com.fairplay.waitlist.WaitlistRepository.QueueEntry;
 import com.fairplay.waitlist.domain.WaitlistStatus;
@@ -54,6 +55,9 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class SuccessionService {
 
+  /** 대기자가 없어 자리를 일반 예약으로 연 이력의 reason (docs/events.md "WaitlistExhausted"). */
+  private static final String REASON_WAITLIST_EXHAUSTED = "WAITLIST_EXHAUSTED";
+
   private final UserRepository userRepository;
   private final SlotRepository slotRepository;
   private final ReservationRepository reservationRepository;
@@ -64,7 +68,7 @@ public class SuccessionService {
 
   /**
    * 확정 취소(ReservationCancelled)로 생긴 자리를 1순위에게 배정하고, 배정했으면 취소한 사람에게 HANDED_OVER 알림을 남긴다. 대기자가
-   * 없으면 아무것도 바꾸지 않는다.
+   * 없으면 자리를 일반 예약으로 열고 HANDED_OVER 알림은 남기지 않는다.
    *
    * @param eventId 원인 이벤트. 이력의 event_id로 남는다
    * @param slotId 이벤트의 slotId
@@ -98,8 +102,8 @@ public class SuccessionService {
 
   /**
    * 승계 예약 만료·배정 포기(OfferExpired)로 생긴 자리를 다음 순번에게 배정한다 (docs/events.md OfferExpired). 만료된 사람에게는 이
-   * 처리에서 알림을 남기지 않고(OFFER_EXPIRED 알림은 만료 트랜잭션이 남겼다) HANDED_OVER 알림도 없다. 대기자가 없으면 아무것도 바꾸지
-   * 않는다.
+   * 처리에서 알림을 남기지 않고(OFFER_EXPIRED 알림은 만료 트랜잭션이 남겼다) HANDED_OVER 알림도 없다. 대기자가 없으면 자리를 일반 예약으로
+   * 연다.
    *
    * <p>이벤트 값이 예약과 맞지 않으면(슬롯·대기 불일치, 승계 예약이 아님, 아직 EXPIRED가 아님) 예외로 전부 롤백한다.
    *
@@ -146,7 +150,8 @@ public class SuccessionService {
   }
 
   /**
-   * 이 슬롯의 승계 대기 자리 1개를 다음 순번에게 배정하고 새 승계 예약 id를 돌려준다. 대기자가 없으면 빈 값이다.
+   * 이 슬롯의 승계 대기 자리 1개를 다음 순번에게 배정하고 새 승계 예약 id를 돌려준다. 대기자가 없으면 자리를
+   * 일반 예약으로 열고 빈 값을 돌려준다.
    *
    * <p>승계 만료(#71)도 이 메서드로 다음 순번에게 넘긴다. 배정 말고도 users 행을 건드리는 사람(알림을 받는 취소자 등)이 있으면
    * otherUserIds로 넘겨 함께 먼저 잠근다.
@@ -168,15 +173,16 @@ public class SuccessionService {
     }
 
     // 3. slot은 users 다음, 대기 행보다 먼저 잠근다
-    slotRepository
-        .findByIdForUpdate(slotId)
-        .orElseThrow(() -> new IllegalStateException("slot not found slotId=" + slotId));
+    Slot slot =
+        slotRepository
+            .findByIdForUpdate(slotId)
+            .orElseThrow(() -> new IllegalStateException("slot not found slotId=" + slotId));
 
     // 4. 1순위를 잠금 읽기로 고른다. 같은 날 한도에 걸리면 SKIPPED_LIMIT로 넘기고 다음 순번을 본다.
     while (true) {
       Optional<QueueEntry> first = waitlistRepository.findFirstWaitingForUpdate(slotId);
       if (first.isEmpty()) {
-        onWaitlistExhausted(eventId, slotId, causeId);
+        onWaitlistExhausted(eventId, slot, causeId);
         return Optional.empty();
       }
       Long waitlistId = first.get().getId();
@@ -259,11 +265,29 @@ public class SuccessionService {
   }
 
   /**
-   * 배정할 대기자가 없다. 자리 개방(S-05, #72)은 아직 없어 pending_assignment를 그대로 두고 로그만 남긴다. #72가 여기서 개방한다.
+   * 배정할 대기자가 없다. 승계 대기 자리 1개를 일반 예약 자리로 돌리고(pending_assignment - 1, remaining + 1) 슬롯 이력을 남긴다
+   * (docs/erd.md "대기자 없음", docs/events.md "WaitlistExhausted"). WaitlistExhausted는 Kafka로 보내지 않고 알림도 없다.
+   *
+   * <p>지난 슬롯·운영 중지 슬롯도 똑같이 연다. 일반 예약 가능 여부는 임시 예약 쪽이 판정한다. 슬롯 상태는 바뀌지 않아 이력의 from·to는
+   * 같은 값이다.
+   *
+   * @param slot 3번에서 잠근 슬롯. 상태 값만 쓰고 자리 수는 조건부 UPDATE로 바꾼다
    */
-  private void onWaitlistExhausted(UUID eventId, Long slotId, Long causeId) {
+  private void onWaitlistExhausted(UUID eventId, Slot slot, Long causeId) {
+    Long slotId = slot.getId();
+    // 슬롯 행을 잠근 뒤라 0행이면 자리 수가 어긋난 것이다. 롤백하고 재시도에 맡긴다
+    if (slotRepository.releasePendingToRemaining(slotId) == 0) {
+      throw new IllegalStateException("no pending assignment to release slotId=" + slotId);
+    }
+    statusHistoryRecorder.record(
+        HistoryTargetType.SLOT,
+        slotId,
+        slot.getStatus(),
+        slot.getStatus(),
+        REASON_WAITLIST_EXHAUSTED,
+        eventId.toString());
     log.info(
-        "succession waitlist exhausted eventId={} slotId={} causeReservationId={}",
+        "succession waitlist exhausted, slot opened eventId={} slotId={} causeReservationId={}",
         eventId,
         slotId,
         causeId);
