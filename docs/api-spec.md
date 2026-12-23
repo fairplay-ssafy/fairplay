@@ -52,6 +52,7 @@ CSRF 토큰은 로그인·회원가입 전에 공개 `GET /api/time`으로 발�
 | 예약 | POST | `/api/reservations` | 선착순 임시 예약(HOLD) | FACILITY-b → PAY-a | A | 상 |
 | 결제 | POST | `/api/reservations/{reservationId}/payments` | 테스트 결제 요청 | PAY-b | A | 상 |
 | 결제 | GET | `/api/payments/{paymentId}` | 결제 시도 상태 (응답 지연 polling) | PAY-c | A | 상 |
+| 예약 | POST | `/api/reservations/{reservationId}/confirm` | 무료 승계 예약 수락 | PAY-g, WAIT-b, HOME-c | A | 상 |
 | 예약 | POST | `/api/reservations/{reservationId}/abandon` | 임시 예약 포기 · 배정 포기 | PAY-i, PAY-g, WAIT-b | A | 중 |
 | 예약 | POST | `/api/reservations/{reservationId}/cancel` | 확정 예약 취소 + 모의 환불 | RESV-d → e, h | A | 상 |
 | 내 예약 | GET | `/api/me/reservations` | 예정 · 지난 탭 목록 | RESV-a, b | B | 상 |
@@ -301,7 +302,7 @@ CSRF 토큰은 로그인·회원가입 전에 공개 `GET /api/time`으로 발�
 - 무료 예약에는 결제 API를 호출하지 않는다. 무료 예약에 결제를 요청하면 409 `INVALID_STATE`로 거절하고 payment 행을 남기지 않는다. 무료 일반 예약은 위 생성 API로 즉시 확정하고, 무료 승계 예약은 배정 뒤 10분 안에 아래 `/confirm` API로 수락한다.
 - 같은 `idempotencyKey`로 다시 오면 새 결제 시도를 만들지 않고 처음 결과를 같은 형태로 반환. 같은 키가 다른 예약에 쓰이면 400 `INVALID_INPUT`
 - 승인 판정: `UPDATE reservation SET status='CONFIRMED' WHERE id=? AND status='HELD' AND expires_at > NOW(6)`. 승계 예약이면 연결된 대기도 `ASSIGNED`
-- `DELAY`: `payment.pg_respond_at = 지금 + 지연 시간`으로 저장하고, 앱 안 지연 결제 처리기가 그 시각이 지나면 승인 처리. 예약이 이미 만료면 `REFUNDED`(사유 `LATE_APPROVAL`) + `REFUNDED` 알림
+- `DELAY`: `payment.pg_respond_at = 지금 + 지연 시간`(requirements 정책값 "결제 응답 지연 시간")으로 저장하고, 앱 안 지연 결제 처리기가 그 시각이 지나면 승인 처리. 예약이 이미 만료면 `REFUNDED`(사유 `LATE_APPROVAL`) + `REFUNDED` 알림
 - 오류
   - 409 `PAYMENT_EXPIRED` + `data: { "type": "NORMAL" }` — 기한 지남. `type`이 `SUCCESSION`이면 승계 문구 (PAY-e / PAY-h)
   - 409 `PAYMENT_IN_PROGRESS` + `data: { "paymentId": 43 }` — 결과를 기다리는 결제가 이미 있음
@@ -346,6 +347,8 @@ CSRF 토큰은 로그인·회원가입 전에 공개 `GET /api/time`으로 발�
 }
 ```
 
+- 오류: 비로그인 401 `UNAUTHORIZED`, 남의 결제 403 `FORBIDDEN`, 없는 결제 404 `NOT_FOUND`
+- `respondedAt`·`refundedAt`·`refundReason`은 값이 없으면 `null` (`PENDING`이면 셋 다 null, `APPROVED`면 `refundedAt`·`refundReason` null). `refundReason`은 `LATE_APPROVAL` / `RESERVATION_CANCELLED`
 - PAY-c에서 [제안] 2초마다 polling. `status`가 `PENDING`이 아니면 멈추고 결과 화면으로 (APPROVED → 확정 상세, REFUNDED → PAY-f)
 
 ### POST /api/reservations/{reservationId}/abandon — 임시 예약 포기 · 배정 포기
@@ -355,8 +358,8 @@ CSRF 토큰은 로그인·회원가입 전에 공개 `GET /api/time`으로 발�
 { "reservationId": 9001, "status": "EXPIRED", "closeReason": "ABANDONED" }
 ```
 
-- HELD일 때만. 기한 만료와 똑같이 처리: 일반 예약은 자리 반환, 승계 예약은 대기를 `OFFER_EXPIRED`로 바꾸고 `slot.pending_assignment + 1` 한 뒤 다음 순번에게 넘김(`OfferExpired` 이벤트)
-- 결과를 기다리는 결제가 있으면 409 `PAYMENT_IN_PROGRESS` [제안] (포기 직후 승인이 도착해 자동 환불되는 경우를 줄이기 위함)
+- HELD이고 기한 전(`expires_at > NOW(6)`)일 때만. 기한 정각부터는 Scheduler가 아직 만료 처리하지 않았어도 409 `INVALID_STATE` (결제 승인·무료 수락과 같은 경계). 기한 만료와 똑같이 처리: 일반 예약은 자리 반환, 승계 예약은 대기를 `OFFER_EXPIRED`로 바꾸고 `slot.pending_assignment + 1` 한 뒤 다음 순번에게 넘김(`OfferExpired` 이벤트)
+- 결과를 기다리는 결제가 있으면 409 `PAYMENT_IN_PROGRESS` (포기 직후 승인이 도착해 자동 환불되는 경우를 줄이기 위함). 결제 요청 API와 달리 `data`는 없다 — 화면은 예약 상세를 다시 조회해 결과 대기(PAY-c)를 보여 준다
 - 오류: 409 `INVALID_STATE` (이미 확정·만료)
 
 ### POST /api/reservations/{reservationId}/cancel — 확정 예약 취소
@@ -503,7 +506,8 @@ CSRF 토큰은 로그인·회원가입 전에 공개 `GET /api/time`으로 발�
 
 - `type`: `OFFERED` / `OFFER_EXPIRED` / `HANDED_OVER` / `REFUNDED`. 대기 순번 변경 알림은 없음
 - 제목·본문은 알림을 만든 시점 문구를 저장한 값 그대로
-- 무료 승계 OFFERED 알림은 "10분 안에 예약을 확정하세요"로 안내한다. 무료 승계 OFFER_EXPIRED는 수락 기한 만료로 안내하며 결제·환불 문구를 사용하지 않는다. 알림 진입 시 예약 상세의 가격·상태·기한을 다시 조회해 무료 수락 또는 확정 결과를 보여 준다.
+- 무료 승계 OFFERED 알림은 "10분 안에 예약을 확정하세요"로 안내한다. 무료 승계 OFFER_EXPIRED는 수락 기한 만료로 안내하며 결제·환불 문구를 사용하지 않는다.
+- OFFER_EXPIRED 제목은 유료 "결제 기한이 지나 자리가 다음 순서로 넘어가요", 무료 "수락 기한이 지나 자리가 다음 순서로 넘어가요". 다음 대기자가 없으면 일반 예약으로 열리고, 배정은 비동기라 "넘어갔어요"로 단정하지 않는다. `HANDED_OVER` "다음 대기자에게 넘어갔어요"는 실제로 배정한 뒤에만 만든다 알림 진입 시 예약 상세의 가격·상태·기한을 다시 조회해 무료 수락 또는 확정 결과를 보여 준다.
 - 오늘 / 이번 주 / 이전 묶음은 프론트. `unreadCount`는 헤더 종 배지에도 사용
 
 ### PATCH /api/notifications/{notificationId}/read · PATCH /api/me/notifications/read-all
@@ -600,7 +604,7 @@ CSRF 토큰은 로그인·회원가입 전에 공개 `GET /api/time`으로 발�
 | `WAITLIST_DUPLICATE` | 409 | 이미 대기 중인 시간이에요 | 대기 등록 |
 | `WAITLIST_LIMIT_EXCEEDED` | 409 | 대기는 최대 3건까지 할 수 있어요 | 대기 등록 |
 | `PAYMENT_IN_PROGRESS` | 409 | 결제 결과를 기다리고 있어요 | 결제, 포기 |
-| `PAYMENT_EXPIRED` | 409 | 결제 기한이 지났어요. 자리와 오늘 예약 한도가 돌아왔어요 (승계: 결제 기한이 지났어요. 자리는 다음 대기자에게 넘어갔어요) | 결제 |
+| `PAYMENT_EXPIRED` | 409 | 결제 기한이 지났어요. 자리와 오늘 예약 한도가 돌아왔어요 (승계: 결제 기한이 지났어요. 자리는 다음 순서로 넘어가요) | 결제 |
 | `INVALID_STATE` | 409 | 이미 다음 대기자에게 넘어간 자리예요 (상황별 문구 ❓) | 결제, 포기, 취소, 대기 취소 |
 | `CANCEL_DEADLINE_PASSED` | 409 | 이용 1시간 전부터는 취소할 수 없어요 | 확정 예약 취소 |
 | `INTERNAL_ERROR` | 500 | 잠시 후 다시 시도해 주세요 [명세서에 없던 것] | 전체. 비즈니스 오류(4xx)와 따로 집계 |
