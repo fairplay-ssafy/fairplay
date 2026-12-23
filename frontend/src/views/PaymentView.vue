@@ -19,6 +19,7 @@ import TestPaymentSheet from '@/components/payment/TestPaymentSheet.vue'
 import MissedOfferResult from '@/components/reservation/MissedOfferResult.vue'
 import { useCountdown } from '@/composables/useCountdown'
 import { POLLING_INTERVAL_MS, usePolling } from '@/composables/usePolling'
+import { useSuccessionConfirm } from '@/composables/useSuccessionConfirm'
 import { useToastStore } from '@/stores/useToastStore'
 import { formatPrice, formatSlotPeriod, toSeoulDate } from '@/utils/format'
 
@@ -27,7 +28,7 @@ import { formatPrice, formatSlotPeriod, toSeoulDate } from '@/utils/format'
  * 결제에 실패하면 안내와 다시 결제하기(PAY-d)를, 일반 예약이 기한을 넘기면 만료 안내(PAY-e)를 보여 주고,
  * 일반 예약은 확인(PAY-i) 뒤 포기할 수 있다. 기한이 지나 만료된 승계 예약은 넘어간 자리 화면(NOTI b)을 보여 주고,
  * 그 밖의 HELD가 아닌 예약은 상세로 보낸다.
- * 무료 HELD(승계 수락)는 결제 UI 없이 예약 정보만 보여 준다 (수락은 다른 이슈)
+ * 무료 승계 HELD는 결제 UI 없이 남은 수락 시간과 [예약 확정]을 보여 주고, 수락하면 확정 상세로 간다 (#178)
  */
 
 const route = useRoute()
@@ -58,6 +59,10 @@ const missedOffer = computed(() => {
 /** 결제할 금액. 무료(0원)면 결제 UI를 그리지 않는다 */
 const amount = computed(() => reservation.value?.slot.price ?? 0)
 const isPayable = computed(() => isHeld.value && amount.value > 0)
+/** 무료 승계 HELD. 결제 대신 기한 안에 수락만 한다 (docs/api-spec.md 5번 confirm) */
+const isFreeSucceeding = computed(
+  () => isHeld.value && amount.value === 0 && reservation.value?.type === 'SUCCESSION',
+)
 /** 마지막 결제가 실패했다. 자리는 그대로라 기한 안에 다시 결제할 수 있다 (PAY-d) */
 const isPaymentFailed = computed(
   () => isPayable.value && reservation.value?.latestPayment?.status === 'FAILED',
@@ -81,6 +86,9 @@ const expiresAt = computed(() => (isHeld.value ? (reservation.value?.expiresAt ?
 const { remainingMs, label: remainingLabel } = useCountdown(expiresAt, {
   onExpire: () => void refresh(),
 })
+
+// 무료 승계 수락. 성공하면 확정 상세로 replace하고, 409·403·404는 토스트 뒤 다시 조회한다
+const { confirm, isConfirming } = useSuccessionConfirm(refresh)
 
 const isSheetOpen = ref(false)
 const isPaying = ref(false)
@@ -246,7 +254,7 @@ async function abandon(): Promise<void> {
 
 <template>
   <NavHeader
-    :title="missedOffer ? '알림' : '결제'"
+    :title="missedOffer ? '알림' : isFreeSucceeding ? '예약 확정' : '결제'"
     :fallback="missedOffer ? '/notifications' : '/reservations'"
   />
 
@@ -279,7 +287,7 @@ async function abandon(): Promise<void> {
       </p>
 
       <section
-        v-if="isPayable"
+        v-if="isPayable || isFreeSucceeding"
         class="flex flex-col items-center rounded-(--fp-radius-lg) border border-(--fp-border-default) bg-(--fp-bg-default) px-(--fp-space-20) py-(--fp-space-20) text-center break-keep"
         aria-label="남은 시간"
       >
@@ -290,7 +298,7 @@ async function abandon(): Promise<void> {
           <span class="tabular-nums">{{ remainingLabel }}</span>
         </p>
         <p class="type-caption mt-(--fp-space-8) text-(--fp-text-secondary)">
-          이 시간 안에 결제하면 확정돼요
+          {{ isFreeSucceeding ? '이 시간 안에 확정해 주세요' : '이 시간 안에 결제하면 확정돼요' }}
         </p>
       </section>
 
@@ -343,6 +351,19 @@ async function abandon(): Promise<void> {
       >
         예약 포기
       </button>
+    </div>
+
+    <div
+      v-if="isFreeSucceeding"
+      class="mt-auto px-(--fp-space-20) pt-(--fp-space-32) pb-(--fp-space-20)"
+    >
+      <AppButton
+        class="w-full"
+        :loading="isConfirming(reservation.reservationId)"
+        @click="confirm(reservation.reservationId)"
+      >
+        예약 확정
+      </AppButton>
     </div>
 
     <TestPaymentSheet

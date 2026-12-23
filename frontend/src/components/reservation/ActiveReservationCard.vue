@@ -14,14 +14,18 @@ import { formatPrice, formatSlotPeriod } from '@/utils/format'
  * 목록이 HELD만 주므로 배지는 HELD로 고정한다. 카드마다 useCountdown을 하나 돌리고,
  * 0초가 되면 expire로 목록 재조회를 맡긴다 (만료 판단은 서버)
  */
-const { item } = defineProps<{ item: ActiveReservationItem }>()
-const emit = defineEmits<{ expire: [] }>()
+const { item, confirming = false } = defineProps<{
+  item: ActiveReservationItem
+  /** 무료 승계 수락 요청 중 */
+  confirming?: boolean
+}>()
+const emit = defineEmits<{ expire: []; confirm: [] }>()
 
 const expiresAt = computed(() => item.expiresAt)
 const { remainingMs } = useCountdown(expiresAt, { onExpire: () => emit('expire') })
 
-// 무료 승계는 결제 대신 수락만 한다 (docs/api-spec.md 6번). 수락 화면 분기는 결제 화면(#52)이 한다
-const actionLabel = computed(() => (isFreeSuccession(item) ? '예약 확정' : '결제 이어하기'))
+// 무료 승계는 결제 화면을 거치지 않고 카드에서 바로 수락한다 (docs/api-spec.md 6번, #178). 요청은 부모가 한다
+const isFree = computed(() => isFreeSuccession(item))
 </script>
 
 <template>
@@ -47,11 +51,21 @@ const actionLabel = computed(() => (isFreeSuccession(item) ? '예약 확정' : '
       {{ formatSlotPeriod(item.slot.startAt, item.slot.endAt) }} · {{ formatPrice(item.amount) }}
     </p>
     <AppButton
+      v-if="isFree"
+      size="medium"
+      class="mt-(--fp-space-12) w-full"
+      :loading="confirming"
+      @click="emit('confirm')"
+    >
+      예약 확정
+    </AppButton>
+    <AppButton
+      v-else
       size="medium"
       class="mt-(--fp-space-12) w-full"
       :to="{ name: 'payment', params: { reservationId: item.reservationId } }"
     >
-      {{ actionLabel }}
+      결제 이어하기
     </AppButton>
   </article>
 </template>
