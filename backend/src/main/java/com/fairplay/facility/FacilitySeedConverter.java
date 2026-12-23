@@ -114,7 +114,8 @@ public class FacilitySeedConverter {
     String key = "%s|%s|%s".formatted(place, round(latitude, 4), round(longitude, 4));
     return new Candidate(
         id,
-        new Location(key, place, area, round(latitude, 7), round(longitude, 7)),
+        new Location(
+            key, FacilityNames.display(place), area, round(latitude, 7), round(longitude, 7)),
         sport,
         spaceName,
         weekday(title),
