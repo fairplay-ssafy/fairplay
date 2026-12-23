@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 
 import AppIcon, { type IconName } from '@/components/common/AppIcon.vue'
+import DatePickerSheet from '@/components/search/DatePickerSheet.vue'
 import type { SearchFilters, SearchTimeFilter } from '@/composables/useSearchFilters'
 import { formatDateChip } from '@/utils/format'
 
@@ -24,9 +25,9 @@ function dateLabel(date: string): string {
 
 const selectedDate = computed(() => filters.date ?? today)
 
-function selectDate(event: Event): void {
-  if (!(event.target instanceof HTMLSelectElement)) return
-  const date = event.target.value
+const isDateSheetOpen = ref(false)
+
+function selectDate(date: string): void {
   emit('change', { date: date === today ? null : date })
 }
 
@@ -73,21 +74,16 @@ const toggles = computed<{ label: string; icon: IconName; pressed: boolean; togg
   >
     <ul class="flex w-max gap-(--fp-space-8) px-(--fp-space-20)">
       <li>
-        <!-- 네이티브 select를 칩 위에 투명하게 겹쳐 둔다 -->
-        <label class="date-chip relative flex h-[44px] items-center">
+        <button
+          type="button"
+          class="chip-target flex h-[44px] cursor-pointer items-center"
+          aria-haspopup="dialog"
+          :aria-label="`날짜 ${dateLabel(selectedDate)}`"
+          @click="isDateSheetOpen = true"
+        >
           <!-- 날짜는 항상 적용되는 조건이라 오늘이어도 선택 모양이다 (Figma Design SEARCH b·c·d) -->
-          <span class="chip chip-selected type-body-s-strong" aria-hidden="true">
-            {{ dateLabel(selectedDate) }}
-          </span>
-          <select
-            class="absolute inset-0 w-full cursor-pointer opacity-0"
-            aria-label="날짜"
-            :value="selectedDate"
-            @change="selectDate"
-          >
-            <option v-for="date in dates" :key="date" :value="date">{{ dateLabel(date) }}</option>
-          </select>
-        </label>
+          <span class="chip chip-selected type-body-s-strong">{{ dateLabel(selectedDate) }}</span>
+        </button>
       </li>
       <li v-for="item in toggles" :key="item.label">
         <button
@@ -106,6 +102,13 @@ const toggles = computed<{ label: string; icon: IconName; pressed: boolean; togg
         </button>
       </li>
     </ul>
+    <DatePickerSheet
+      v-model:open="isDateSheetOpen"
+      :today="today"
+      :dates="dates"
+      :selected="selectedDate"
+      @select="selectDate"
+    />
   </div>
 </template>
 
@@ -127,8 +130,7 @@ const toggles = computed<{ label: string; icon: IconName; pressed: boolean; togg
   outline: none;
 }
 
-.chip-target:focus-visible .chip,
-.date-chip:has(select:focus-visible) .chip {
+.chip-target:focus-visible .chip {
   outline: 2px solid var(--fp-border-brand);
   outline-offset: 2px;
 }
