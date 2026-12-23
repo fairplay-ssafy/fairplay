@@ -34,6 +34,20 @@ public interface ReservationRepository extends JpaRepository<Reservation, Long> 
       nativeQuery = true)
   int expireSuccessionIfDue(@Param("id") Long id);
 
+  /**
+   * 내 HELD 예약(일반·승계)을 기한 전일 때만 EXPIRED(ABANDONED)로 바꾼다 (docs/api-spec.md 5번 abandon). 바뀐 행 수를 돌려준다.
+   *
+   * <p>상태와 기한을 한 문장에서 최신 커밋 값과 DB NOW(6)으로 판정한다. 0이면 이미 HELD가 아니거나(확정·만료·포기) 기한이 지나 만료
+   * Scheduler가 TIMEOUT으로 처리할 예약이다. user_id 조건은 소유자 검사가 빠져도 남의 예약을 바꾸지 못하게 하는 안전장치다.
+   */
+  @Modifying(clearAutomatically = true)
+  @Query(
+      value =
+          "UPDATE reservation SET status = 'EXPIRED', close_reason = 'ABANDONED', closed_at = NOW(6) "
+              + "WHERE id = :id AND user_id = :userId AND status = 'HELD' AND expires_at > NOW(6)",
+      nativeQuery = true)
+  int abandonIfHeld(@Param("id") Long id, @Param("userId") Long userId);
+
   @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
   @Query("SELECT r FROM Reservation r WHERE r.id = :id")
   Optional<Reservation> findByIdForUpdate(@Param("id") Long id);

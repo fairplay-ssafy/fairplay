@@ -11,8 +11,10 @@ import com.fairplay.global.config.ClockConfig;
 import com.fairplay.global.config.ServerTimeHeaderFilter;
 import com.fairplay.global.error.BusinessException;
 import com.fairplay.global.error.ErrorCode;
+import com.fairplay.reservation.domain.CloseReason;
 import com.fairplay.reservation.domain.ReservationStatus;
 import com.fairplay.reservation.domain.ReservationType;
+import com.fairplay.reservation.dto.AbandonReservationResponse;
 import com.fairplay.reservation.dto.CancelReservationResponse;
 import com.fairplay.reservation.dto.HandOver;
 import com.fairplay.reservation.dto.HoldResult;
@@ -235,6 +237,71 @@ class ReservationControllerTest {
         .andExpect(jsonPath("$.data.fields[0].field").value("reservationId"));
 
     verifyNoInteractions(reservationService);
+  }
+
+  @Test
+  @DisplayName("임시 예약을 포기하면 200과 명세의 필드 3개(EXPIRED·ABANDONED)를 준다")
+  void abandonReturnsOk() throws Exception {
+    given(reservationService.abandon(USER_ID, RESERVATION_ID))
+        .willReturn(
+            new AbandonReservationResponse(
+                RESERVATION_ID, ReservationStatus.EXPIRED, CloseReason.ABANDONED));
+
+    mockMvc
+        .perform(abandonRequest().with(login()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.code").value("OK"))
+        .andExpect(jsonPath("$.data.length()").value(3))
+        .andExpect(jsonPath("$.data.reservationId").value(9001))
+        .andExpect(jsonPath("$.data.status").value("EXPIRED"))
+        .andExpect(jsonPath("$.data.closeReason").value("ABANDONED"));
+  }
+
+  @ParameterizedTest
+  @EnumSource(
+      value = ErrorCode.class,
+      names = {"NOT_FOUND", "FORBIDDEN", "INVALID_STATE", "PAYMENT_IN_PROGRESS"})
+  @DisplayName("포기할 수 없으면 명세의 상태와 코드·문구를 주고 data는 없다")
+  void abandonReturnsError(ErrorCode errorCode) throws Exception {
+    willThrow(new BusinessException(errorCode))
+        .given(reservationService)
+        .abandon(USER_ID, RESERVATION_ID);
+
+    mockMvc
+        .perform(abandonRequest().with(login()))
+        .andExpect(status().is(errorCode.getStatus().value()))
+        .andExpect(jsonPath("$.code").value(errorCode.name()))
+        .andExpect(jsonPath("$.message").value(errorCode.getMessage()))
+        .andExpect(jsonPath("$.data").doesNotExist());
+  }
+
+  @Test
+  @DisplayName("로그인하지 않고 포기하면 401 UNAUTHORIZED를 주고 포기를 시도하지 않는다")
+  void abandonRejectsWithoutLogin() throws Exception {
+    mockMvc
+        .perform(abandonRequest())
+        .andExpect(status().isUnauthorized())
+        .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+
+    verifyNoInteractions(reservationService);
+  }
+
+  @Test
+  @DisplayName("로그인했어도 CSRF 토큰 없이 포기하면 403을 주고 포기를 시도하지 않는다")
+  void abandonRejectsWithoutCsrf() throws Exception {
+    mockMvc
+        .perform(post("/api/reservations/{reservationId}/abandon", RESERVATION_ID).with(login()))
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+
+    verifyNoInteractions(reservationService);
+  }
+
+  private static MockHttpServletRequestBuilder abandonRequest() {
+    return post("/api/reservations/{reservationId}/abandon", RESERVATION_ID)
+        .with(
+            org.springframework.security.test.web.servlet.request
+                .SecurityMockMvcRequestPostProcessors.csrf());
   }
 
   private static MockHttpServletRequestBuilder cancelRequest() {

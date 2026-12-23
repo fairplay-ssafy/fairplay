@@ -6,11 +6,15 @@ import com.fairplay.global.error.BusinessException;
 import com.fairplay.global.error.ErrorCode;
 import com.fairplay.global.history.StatusHistoryRecorder;
 import com.fairplay.global.history.domain.HistoryTargetType;
+import com.fairplay.payment.PaymentQueryService;
 import com.fairplay.payment.PaymentRefunder;
 import com.fairplay.payment.PaymentRefunder.ApprovedPayment;
 import com.fairplay.payment.domain.PaymentStatus;
+import com.fairplay.reservation.domain.CloseReason;
 import com.fairplay.reservation.domain.Reservation;
 import com.fairplay.reservation.domain.ReservationStatus;
+import com.fairplay.reservation.domain.ReservationType;
+import com.fairplay.reservation.dto.AbandonReservationResponse;
 import com.fairplay.reservation.dto.CancelReservationResponse;
 import com.fairplay.reservation.dto.HandOver;
 import com.fairplay.reservation.dto.HoldResult;
@@ -27,11 +31,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 임시 예약(HOLD) 생성과 확정 예약 취소.
+ * 임시 예약(HOLD) 생성, 임시 예약·배정 포기, 확정 예약 취소.
  *
  * <p>사용자 행 잠금, 자리 수 변경, 예약·결제 상태 변경, 이벤트·이력 저장이 한 트랜잭션에서 정해진 순서로 일어나야 한다. 순서를 한눈에 볼
  * 수 있게 user·slot 도메인의 Service를 거치지 않고 여기서 Repository를 직접 부른다. 결제 환불만 payment 도메인의 {@link
- * PaymentRefunder}에 맡긴다.
+ * PaymentRefunder}에, 포기 전 결제 대기 확인만 {@link PaymentQueryService}에 맡긴다.
  */
 @Slf4j
 @Service
@@ -42,6 +46,8 @@ public class ReservationService {
   private final ReservationRepository reservationRepository;
   private final HeldReservationInserter heldReservationInserter;
   private final PaymentRefunder paymentRefunder;
+  private final PaymentQueryService paymentQueryService;
+  private final HeldReservationReleaser heldReservationReleaser;
   private final OutboxRecorder outboxRecorder;
   private final StatusHistoryRecorder statusHistoryRecorder;
   private final int cancelDeadlineMinutes;
@@ -52,6 +58,8 @@ public class ReservationService {
       ReservationRepository reservationRepository,
       HeldReservationInserter heldReservationInserter,
       PaymentRefunder paymentRefunder,
+      PaymentQueryService paymentQueryService,
+      HeldReservationReleaser heldReservationReleaser,
       OutboxRecorder outboxRecorder,
       StatusHistoryRecorder statusHistoryRecorder,
       @Value("${fairplay.cancel.deadline-minutes}") int cancelDeadlineMinutes) {
@@ -60,6 +68,8 @@ public class ReservationService {
     this.reservationRepository = reservationRepository;
     this.heldReservationInserter = heldReservationInserter;
     this.paymentRefunder = paymentRefunder;
+    this.paymentQueryService = paymentQueryService;
+    this.heldReservationReleaser = heldReservationReleaser;
     this.outboxRecorder = outboxRecorder;
     this.statusHistoryRecorder = statusHistoryRecorder;
     this.cancelDeadlineMinutes = cancelDeadlineMinutes;
@@ -109,6 +119,80 @@ public class ReservationService {
 
     log.info("reservation held reservationId={} slotId={}", reservationId, slotId);
     return new HoldResult(true, ReservationResponse.of(reservation, amount));
+  }
+
+  /**
+   * 내 HELD 예약(일반 임시 예약·승계 배정)을 포기한다 (docs/api-spec.md 5번 abandon). 기한 만료와 똑같이 처리한다: 일반 예약은 자리를
+   * 반환하고, 승계 예약은 대기를 OFFER_EXPIRED로 바꾸고 승계 대기 자리를 1 늘린 뒤 OfferExpired로 다음 순번에게 넘긴다. 이력 reason은
+   * ABANDONED이고, 포기한 본인에게는 알림을 남기지 않는다(adr/71-offer-expired-notification.md).
+   *
+   * <p>없으면 404, 남의 예약이면 상태와 상관없이 403. HELD이고 결과를 기다리는 결제(PENDING)가 있으면 PAYMENT_IN_PROGRESS(data
+   * 없음). 그 밖에 HELD가 아니거나(확정·만료·이미 포기) 기한이 지났으면 INVALID_STATE다. 기한이 지난 HELD는 만료 Scheduler가
+   * TIMEOUT으로 처리한다.
+   *
+   * <p><b>잠금 순서</b>는 만료·결제·확정 취소·승계 배정과 같은 users → slot → 예약·대기 행이다 (adr/63, adr/64, adr/70).
+   *
+   * <ul>
+   *   <li>users를 첫 쿼리로 잠근다. 같은 사용자의 포기·결제·임시 예약이 차례로 처리되고, 예약 행의 일반 읽기는 그 뒤에 스냅샷을 만든다.
+   *       두 번째 포기는 EXPIRED를 읽어 INVALID_STATE가 된다.
+   *   <li>예약 행은 잠그지 않고 읽는다. user_id·slot_id·type·waitlist_id는 바뀌지 않아 그 값으로 404·403을 판정하고 slot을
+   *       찾아도 정확하다. 승계 예약의 예약자와 그 대기의 사용자는 같은 사람이라 잠글 users 행은 1개다.
+   *   <li>예약·대기 status UPDATE는 FK 검사로 users·slot 행에 공유 잠금을 걸 수 있어, slot을 예약·결제·대기 행보다 먼저 FOR
+   *       UPDATE로 잡는다.
+   *   <li>상태와 기한은 읽은 값이나 Java 시각이 아니라 조건부 UPDATE 한 문장이 최신 커밋 값과 DB NOW(6)으로 판정한다.
+   * </ul>
+   */
+  @Transactional
+  public AbandonReservationResponse abandon(Long userId, Long reservationId) {
+    // 1. 같은 사용자의 요청을 한 줄로 세운다. 반드시 첫 쿼리로 둔다.
+    userRepository
+        .findByIdForUpdate(userId)
+        .orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED));
+
+    // 2. 예약 행은 잠그지 않고 읽는다. 소유자가 아니면 상태와 상관없이 403
+    Reservation reservation =
+        reservationRepository
+            .findById(reservationId)
+            .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+    if (!reservation.getUserId().equals(userId)) {
+      throw new BusinessException(ErrorCode.FORBIDDEN);
+    }
+    Long slotId = reservation.getSlotId();
+
+    // 3. 만료·결제·배정과 같은 순서로 slot을 예약·결제·대기 행보다 먼저 잠근다. FK라 slot 행은 항상 있다.
+    slotRepository
+        .findByIdForUpdate(slotId)
+        .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+
+    // 4. 결과를 기다리는 결제가 있으면 포기하지 않는다. 포기 직후 승인이 도착해 자동 환불되는 경우를 줄인다.
+    // 결제를 바꾸는 쪽도 users 행을 먼저 잠가, 1번 뒤에 읽은 상태와 결제 대기 여부는 최신이다.
+    if (reservation.getStatus() == ReservationStatus.HELD
+        && paymentQueryService.hasPending(reservationId)) {
+      throw new BusinessException(ErrorCode.PAYMENT_IN_PROGRESS);
+    }
+
+    // 5. HELD이고 기한 전일 때만 EXPIRED(ABANDONED)로 바꾼다
+    if (reservationRepository.abandonIfHeld(reservationId, userId) == 0) {
+      throw new BusinessException(ErrorCode.INVALID_STATE);
+    }
+
+    // 6. 기한 만료와 같은 자리 반환·대기·이벤트·이력. 알림은 남기지 않는다.
+    if (reservation.getType() == ReservationType.SUCCESSION) {
+      UUID eventId =
+          heldReservationReleaser.releaseSuccession(
+              reservationId, slotId, reservation.getWaitlistId(), CloseReason.ABANDONED);
+      log.info(
+          "succession reservation abandoned reservationId={} slotId={} waitlistId={} eventId={}",
+          reservationId,
+          slotId,
+          reservation.getWaitlistId(),
+          eventId);
+    } else {
+      heldReservationReleaser.releaseNormal(slotId, reservationId, CloseReason.ABANDONED);
+      log.info("reservation abandoned reservationId={} slotId={}", reservationId, slotId);
+    }
+    return new AbandonReservationResponse(
+        reservationId, ReservationStatus.EXPIRED, CloseReason.ABANDONED);
   }
 
   /**
