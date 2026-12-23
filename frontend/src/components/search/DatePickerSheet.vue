@@ -46,7 +46,7 @@ function pick(date: string): void {
           type="button"
           :aria-pressed="tile.date === selected"
           :aria-label="tile.name"
-          class="flex h-[72px] w-full cursor-pointer flex-col items-center justify-center rounded-(--fp-radius-lg) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--fp-border-brand)"
+          class="mx-auto flex aspect-square w-full max-w-[68px] cursor-pointer flex-col items-center justify-center rounded-(--fp-radius-full) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--fp-border-brand)"
           :class="
             tile.date === selected
               ? 'bg-(--fp-brand-primary) text-(--fp-text-inverse)'

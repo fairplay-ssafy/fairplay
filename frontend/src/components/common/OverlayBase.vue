@@ -184,6 +184,10 @@ onBeforeUnmount(deactivate)
   pointer-events: auto;
 }
 
+.panel-bottom {
+  border-radius: 32px 32px 0 0;
+}
+
 /* Transition은 바깥 요소가 끝나는 때를 기준으로 지우므로 두 시간을 같게 둔다 */
 .overlay-enter-active,
 .overlay-leave-active {
