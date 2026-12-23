@@ -230,6 +230,13 @@ export interface CancelReservationResponse {
   refundAmount: number
 }
 
+/** POST /api/reservations/{reservationId}/abandon 200 (docs/api-spec.md 5번). 포기하면 EXPIRED·ABANDONED */
+export interface AbandonReservationResponse {
+  reservationId: number
+  status: ReservationStatus
+  closeReason: CloseReason
+}
+
 /** 테스트 결제 시나리오 (docs/api-spec.md 5번). 결제창에서 사용자가 고른다 */
 export type PaymentScenario = 'APPROVE' | 'FAIL' | 'DELAY'
 

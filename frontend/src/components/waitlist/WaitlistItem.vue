@@ -1,12 +1,24 @@
 <script setup lang="ts">
+import { computed } from 'vue'
+
 import type { MyWaitlistItem } from '@/api/types'
 import AppButton from '@/components/common/AppButton.vue'
 import QueueBadge from '@/components/common/QueueBadge.vue'
+import { isFreeSuccession } from '@/constants/statusLabels'
 import { formatSlotPeriod } from '@/utils/format'
 
-/** 대기 1건. OFFERED의 결제 안내와 버튼은 #67에서 붙인다 */
+/** 대기 1건. OFFERED는 [결제하러 가기](무료는 [예약 확정])와 [배정 포기]를 보여 준다 */
 const { item } = defineProps<{ item: MyWaitlistItem }>()
-const emit = defineEmits<{ cancel: [] }>()
+const emit = defineEmits<{ cancel: []; abandon: [] }>()
+
+const name = computed(
+  () =>
+    `${item.slot.facilityName} ${formatSlotPeriod(item.slot.startAt, item.slot.endAt)} ${item.slot.spaceName}`,
+)
+// OFFERED는 항상 승계 예약이다
+const actionLabel = computed(() =>
+  isFreeSuccession({ type: 'SUCCESSION', slot: item.slot }) ? '예약 확정' : '결제하러 가기',
+)
 </script>
 
 <template>
@@ -33,10 +45,30 @@ const emit = defineEmits<{ cancel: [] }>()
       class="mt-(--fp-space-12) w-full"
       variant="secondary"
       size="medium"
-      :aria-label="`${item.slot.facilityName} ${formatSlotPeriod(item.slot.startAt, item.slot.endAt)} ${item.slot.spaceName} 대기 취소`"
+      :aria-label="`${name} 대기 취소`"
       @click="emit('cancel')"
     >
       대기 취소
     </AppButton>
+    <div v-else class="mt-(--fp-space-12) flex flex-wrap gap-(--fp-space-8)">
+      <AppButton
+        class="min-w-max flex-1"
+        variant="secondary"
+        size="medium"
+        :to="{ name: 'payment', params: { reservationId: item.reservationId } }"
+        :aria-label="`${name} ${actionLabel}`"
+      >
+        {{ actionLabel }}
+      </AppButton>
+      <AppButton
+        class="min-w-max flex-1"
+        variant="ghost"
+        size="medium"
+        :aria-label="`${name} 배정 포기`"
+        @click="emit('abandon')"
+      >
+        배정 포기
+      </AppButton>
+    </div>
   </article>
 </template>
