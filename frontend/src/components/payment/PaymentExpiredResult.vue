@@ -31,7 +31,7 @@ const bannerText = computed(() => {
   // 조회로 만료를 안 경우에는 message가 없어 docs/api-spec.md 10번 PAYMENT_EXPIRED 문구(Design PAY-e·h와 같음)를 쓴다
   if (message) return message
   return isSuccession.value
-    ? '결제 기한이 지났어요. 자리는 다음 대기자에게 넘어갔어요'
+    ? '결제 기한이 지났어요. 자리는 다음 순서로 넘어가요'
     : '결제 기한이 지났어요. 자리와 오늘 예약 한도가 돌아왔어요'
 })
 
