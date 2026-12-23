@@ -11,7 +11,7 @@ import org.springframework.stereotype.Component;
 public class DelayedPaymentScheduler {
   private final DelayedPaymentService service;
 
-  @Scheduled(fixedDelayString = "${fairplay.payment.processing-interval:1s}")
+  @Scheduled(fixedDelayString = "${fairplay.payment.processing-interval}")
   public void processDue() {
     for (Long id : service.findDueIds()) {
       try {

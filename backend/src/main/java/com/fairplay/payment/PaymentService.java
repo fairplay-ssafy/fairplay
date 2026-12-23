@@ -1,6 +1,7 @@
 package com.fairplay.payment;
 
 import com.fairplay.global.config.ClockConfig;
+import com.fairplay.global.config.PolicyProperties;
 import com.fairplay.global.error.*;
 import com.fairplay.global.history.StatusHistoryRecorder;
 import com.fairplay.global.history.domain.HistoryTargetType;
@@ -29,9 +30,7 @@ public class PaymentService {
   private final PaymentRepository payments;
   private final PaymentStore store;
   private final StatusHistoryRecorder history;
-
-  @org.springframework.beans.factory.annotation.Value("${fairplay.payment.delay-seconds:30}")
-  private int delaySeconds;
+  private final PolicyProperties policy;
 
   public record InProgressData(Long paymentId) {}
 
@@ -99,7 +98,8 @@ public class PaymentService {
     if (reservations.countBeforeExpiry(reservationId) == 0) throw expired(reservation);
 
     if (request.scenario().equals("DELAY")) {
-      if (payments.pendIfRequested(attempt.id(), delaySeconds) == 0) throw expired(reservation);
+      if (payments.pendIfRequested(attempt.id(), policy.payment().delaySeconds()) == 0)
+        throw expired(reservation);
       history.record(HistoryTargetType.PAYMENT, attempt.id(), null, PaymentStatus.REQUESTED, null);
       history.record(
           HistoryTargetType.PAYMENT,

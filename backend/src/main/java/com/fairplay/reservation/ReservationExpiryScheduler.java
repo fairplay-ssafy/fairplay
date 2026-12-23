@@ -13,7 +13,7 @@ import org.springframework.stereotype.Component;
 public class ReservationExpiryScheduler {
   private final ReservationExpiryService expiry;
 
-  @Scheduled(fixedDelayString = "${fairplay.reservation.expiry-interval:5s}")
+  @Scheduled(fixedDelayString = "${fairplay.reservation.expiry-interval}")
   public void expireDue() {
     for (Long id : expiry.findDueIds()) {
       try {
