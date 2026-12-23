@@ -60,3 +60,13 @@ export function abandonReservation(reservationId: number): Promise<AbandonReserv
     http.post<ApiResponse<AbandonReservationResponse>>(`/reservations/${reservationId}/abandon`),
   )
 }
+
+/**
+ * POST /api/reservations/{reservationId}/confirm — 무료 승계 예약 수락. 본문 없음.
+ * 이미 수락해 CONFIRMED면 200으로 같은 예약을 돌려준다. 유료·일반 예약, 기한 지남, 만료·포기는 409 INVALID_STATE
+ */
+export function confirmReservation(reservationId: number): Promise<ReservationResponse> {
+  return unwrap(
+    http.post<ApiResponse<ReservationResponse>>(`/reservations/${reservationId}/confirm`),
+  )
+}

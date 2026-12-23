@@ -4,6 +4,7 @@ import { computed, watch } from 'vue'
 import { getMyActiveReservations } from '@/api/reservation'
 import { ApiError, type ActiveReservationItem, type ReservationType } from '@/api/types'
 import { POLLING_INTERVAL_MS, usePolling } from '@/composables/usePolling'
+import { useSuccessionConfirm } from '@/composables/useSuccessionConfirm'
 import { activeReservationTitles } from '@/constants/statusLabels'
 import { useAuthStore } from '@/stores/useAuthStore'
 import ActiveReservationCard from './ActiveReservationCard.vue'
@@ -19,6 +20,9 @@ const auth = useAuthStore()
 const { data, error, refresh } = usePolling(getMyActiveReservations, POLLING_INTERVAL_MS, {
   enabled: () => auth.status === 'signedIn',
 })
+
+// 무료 승계 카드의 [예약 확정]. 성공하면 확정 상세로, 409 등은 토스트 뒤 다시 조회한다
+const { confirm, isConfirming } = useSuccessionConfirm(refresh)
 
 // 세션이 끊겼으면 로그인 화면으로 보내지 않고 비로그인으로만 바꾼다 (홈은 공개 화면). 영역은 HomeView v-if로 사라진다
 watch(error, (reason) => {
@@ -53,7 +57,12 @@ const groups = computed(() =>
       <!-- 카드가 여럿이면 카드마다 Primary 버튼이 있다. "Primary는 한 화면에 1개"의 예외로 사람이 정했다 (#62 계획 3번) -->
       <ul class="mt-(--fp-space-8) flex flex-col gap-(--fp-space-12)">
         <li v-for="item in group.items" :key="item.reservationId">
-          <ActiveReservationCard :item="item" @expire="refresh" />
+          <ActiveReservationCard
+            :item="item"
+            :confirming="isConfirming(item.reservationId)"
+            @expire="refresh"
+            @confirm="confirm(item.reservationId)"
+          />
         </li>
       </ul>
     </section>

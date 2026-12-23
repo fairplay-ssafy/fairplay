@@ -62,4 +62,17 @@ public class ReservationController {
     }
     return ApiResponse.ok(reservationService.cancel(user.userId(), reservationId));
   }
+
+  /**
+   * POST /api/reservations/{reservationId}/confirm — 무료 승계 예약 수락 (docs/api-spec.md 5번). 본문이 없다. 이미 수락한
+   * 예약이면 같은 예약을 200으로 준다.
+   */
+  @PostMapping("/{reservationId}/confirm")
+  public ApiResponse<ReservationResponse> confirm(
+      @AuthenticationPrincipal LoginUser user, @PathVariable Long reservationId) {
+    if (user == null) {
+      throw new BusinessException(ErrorCode.UNAUTHORIZED);
+    }
+    return ApiResponse.ok(reservationService.confirmFreeSuccession(user.userId(), reservationId));
+  }
 }

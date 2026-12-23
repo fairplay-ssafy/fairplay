@@ -11,11 +11,14 @@ import EmptyState from '@/components/common/EmptyState.vue'
 import WaitlistItem from '@/components/waitlist/WaitlistItem.vue'
 import { formatRemaining, useCountdown } from '@/composables/useCountdown'
 import { POLLING_INTERVAL_MS, usePolling } from '@/composables/usePolling'
+import { useSuccessionConfirm } from '@/composables/useSuccessionConfirm'
 import { isFreeSuccession } from '@/constants/statusLabels'
 import { useToastStore } from '@/stores/useToastStore'
 
 const toast = useToastStore()
 const { data, error, refresh } = usePolling(getMyWaitlists, POLLING_INTERVAL_MS)
+// 무료 승계 [예약 확정]. 항목 버튼과 하단 CTA가 같은 예약이면 함께 막힌다
+const { confirm, isConfirming } = useSuccessionConfirm(refresh)
 
 // 서버가 OFFERED를 맨 위에 기한 순으로 준다
 const offered = computed(() => data.value?.items.filter((item) => item.status === 'OFFERED') ?? [])
@@ -33,6 +36,7 @@ const deadline = computed(() => {
   const isFree = isFreeSuccession({ type: 'SUCCESSION', slot: offer.slot })
   return {
     reservationId: offer.reservationId,
+    isFree,
     banner: `대기했던 자리가 잡혔어요. ${time} 안에 ${isFree ? '확정해 주세요' : '결제하면 확정돼요'}`,
     action: `${isFree ? '예약 확정' : '결제하러 가기'} · ${time} 남음`,
   }
@@ -200,7 +204,12 @@ async function abandon(): Promise<void> {
         </p>
         <ul v-if="offered.length > 0" class="flex flex-col gap-(--fp-space-12)">
           <li v-for="item in offered" :key="item.waitlistId">
-            <WaitlistItem :item="item" @abandon="abandonTargetId = item.waitlistId" />
+            <WaitlistItem
+              :item="item"
+              :confirming="isConfirming(item.reservationId)"
+              @abandon="abandonTargetId = item.waitlistId"
+              @confirm="confirm(item.reservationId)"
+            />
           </li>
         </ul>
         <h2
@@ -225,6 +234,15 @@ async function abandon(): Promise<void> {
         class="sticky bottom-[65px] mt-auto border-t border-(--fp-border-default) bg-(--fp-bg-default) px-(--fp-space-20) py-(--fp-space-12)"
       >
         <AppButton
+          v-if="deadline.isFree"
+          class="w-full"
+          :loading="isConfirming(deadline.reservationId)"
+          @click="confirm(deadline.reservationId)"
+        >
+          {{ deadline.action }}
+        </AppButton>
+        <AppButton
+          v-else
           class="w-full"
           :to="{ name: 'payment', params: { reservationId: deadline.reservationId } }"
         >
