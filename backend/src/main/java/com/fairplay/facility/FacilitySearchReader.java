@@ -46,7 +46,7 @@ class FacilitySearchReader {
    */
   private static final String SELECT_SUMMARY_SQL =
       """
-      SELECT f.id, f.name, f.area_name, f.lat, f.lng,
+      SELECT f.id, f.name, f.area_name, f.lat, f.lng, f.image_path,
              COALESCE(summary.available_slot_count, 0) AS available_slot_count,
              COALESCE(summary.waiting_count, 0) AS waiting_count,
              fv.id IS NOT NULL AS favorite,
@@ -147,7 +147,8 @@ class FacilitySearchReader {
         rs.getInt("available_slot_count"),
         rs.getInt("waiting_count"),
         rs.getBoolean("favorite"),
-        rs.getDouble("distance_m"));
+        rs.getDouble("distance_m"),
+        rs.getString("image_path"));
   }
 
   /**
@@ -181,5 +182,6 @@ class FacilitySearchReader {
       int availableSlotCount,
       int waitingCount,
       boolean favorite,
-      double distanceMeters) {}
+      double distanceMeters,
+      String imagePath) {}
 }

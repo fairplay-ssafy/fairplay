@@ -53,7 +53,7 @@ class FacilityControllerTest {
   @MockitoBean FacilityService facilityService;
 
   @Test
-  @DisplayName("검색하면 200과 count, 명세의 항목 필드 10개를 준다")
+  @DisplayName("검색하면 200과 count, 명세의 항목 필드 11개를 준다")
   void returnsItems() throws Exception {
     given(facilityService.search(any(), any()))
         .willReturn(
@@ -70,7 +70,8 @@ class FacilityControllerTest {
                         1.2,
                         3,
                         0,
-                        true))));
+                        true,
+                        "/images/facility/12.jpg"))));
 
     mockMvc
         .perform(get("/api/facilities").with(login()))
@@ -79,7 +80,7 @@ class FacilityControllerTest {
         .andExpect(jsonPath("$.data.length()").value(2))
         .andExpect(jsonPath("$.data.count").value(1))
         .andExpect(jsonPath("$.data.items.length()").value(1))
-        .andExpect(jsonPath("$.data.items[0].length()").value(10))
+        .andExpect(jsonPath("$.data.items[0].length()").value(11))
         .andExpect(jsonPath("$.data.items[0].facilityId").value(12))
         .andExpect(jsonPath("$.data.items[0].name").value("응봉공원 테니스장"))
         .andExpect(jsonPath("$.data.items[0].areaName").value("성동구"))
@@ -90,7 +91,8 @@ class FacilityControllerTest {
         .andExpect(jsonPath("$.data.items[0].distanceKm").value(1.2))
         .andExpect(jsonPath("$.data.items[0].availableSlotCount").value(3))
         .andExpect(jsonPath("$.data.items[0].waitingCount").value(0))
-        .andExpect(jsonPath("$.data.items[0].favorite").value(true));
+        .andExpect(jsonPath("$.data.items[0].favorite").value(true))
+        .andExpect(jsonPath("$.data.items[0].imageUrl").value("/images/facility/12.jpg"));
   }
 
   @Test
