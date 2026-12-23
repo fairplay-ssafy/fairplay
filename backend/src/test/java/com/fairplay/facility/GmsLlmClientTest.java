@@ -65,6 +65,19 @@ class GmsLlmClientTest {
   }
 
   @Test
+  @DisplayName("결론과 목록으로 나눈 답의 줄바꿈을 그대로 둔다")
+  void keepsAnswerLineBreaks() throws IOException {
+    responseBody =
+        completion(
+            "{\"answer\":\"1일 전까지 취소할 수 있어요.\\n- 당일 예약은 취소할 수 없어요\","
+                + "\"quotes\":[{\"title\":\"취소\",\"excerpt\":\"1일 전까지 취소 가능\"}]}");
+
+    LlmClient.Answer answer = client("test-key").ask("안내문 본문", "취소는 언제까지?");
+
+    assertThat(answer.answer()).isEqualTo("1일 전까지 취소할 수 있어요.\n- 당일 예약은 취소할 수 없어요");
+  }
+
+  @Test
   @DisplayName("규칙은 system, 안내문·질문은 user로 보내고 JSON 답을 읽는다")
   void callsChatCompletions() throws IOException {
     responseBody =
