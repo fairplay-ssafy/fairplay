@@ -7,13 +7,19 @@ import { ApiError, type FacilityDetailResponse, type RuleAnswerResponse } from '
 import AppButton from '@/components/common/AppButton.vue'
 import AppIcon from '@/components/common/AppIcon.vue'
 import NavHeader from '@/components/common/NavHeader.vue'
+import RuleAnswerCard from '@/components/facility/RuleAnswerCard.vue'
+import RuleIntro from '@/components/facility/RuleIntro.vue'
 import { useToastStore } from '@/stores/useToastStore'
 
 /** 이용 규정 물어보기 (Figma Design AI a·b). 질문과 답은 저장하지 않고 화면 안에서만 쌓는다 */
 const route = useRoute()
 const toast = useToastStore()
 
-const EXAMPLE_QUESTIONS = ['비 오면 환불돼요?', '취소는 언제까지?', '노쇼하면 어떻게 돼요?']
+const EXAMPLE_QUESTIONS = [
+  '비 오면 환불되나요?',
+  '취소는 언제까지 할 수 있나요?',
+  '노쇼하면 어떻게 되나요?',
+]
 /** docs/api-spec.md: question은 앞뒤 공백을 뺀 1~200자 */
 const QUESTION_MAX_LENGTH = 200
 
@@ -118,7 +124,7 @@ function callOffice(phone: string): void {
 </script>
 
 <template>
-  <NavHeader title="이용 규정 물어보기" :fallback="`/facilities/${facilityId}`" />
+  <NavHeader title="AI에게 물어보기" :fallback="`/facilities/${facilityId}`" />
 
   <main v-if="facilityError" class="flex flex-1 items-center justify-center p-(--fp-space-20)">
     <p role="alert" class="type-body-s text-center break-keep text-(--fp-text-primary)">
@@ -128,102 +134,92 @@ function callOffice(phone: string): void {
 
   <template v-else-if="facility">
     <main class="flex flex-1 flex-col px-(--fp-space-20) py-(--fp-space-16)">
-      <p class="type-caption wrap-anywhere break-keep text-(--fp-text-secondary)">
-        {{ facility.name }} 운영 규정 기준
-      </p>
+      <RuleIntro
+        v-if="!exchanges.length"
+        :facility="facility"
+        :examples="EXAMPLE_QUESTIONS"
+        @ask="ask"
+      />
 
-      <ul aria-label="자주 묻는 질문" class="mt-(--fp-space-8) flex flex-wrap gap-x-(--fp-space-8)">
-        <li v-for="example in EXAMPLE_QUESTIONS" :key="example">
-          <button
-            type="button"
-            class="chip-target flex min-h-[44px] cursor-pointer items-center disabled:cursor-default"
-            :disabled="isAsking"
-            @click="ask(example)"
-          >
-            <span class="chip type-body-s-strong">{{ example }}</span>
-          </button>
-        </li>
-      </ul>
+      <template v-else>
+        <p class="type-caption wrap-anywhere break-keep text-(--fp-text-secondary)">
+          {{ facility.name }} 운영 규정 기준
+        </p>
 
-      <ol
-        ref="list"
-        role="log"
-        :aria-busy="isAsking"
-        class="mt-(--fp-space-16) flex flex-col gap-(--fp-space-24)"
-      >
-        <li v-for="exchange in exchanges" :key="exchange.id" class="flex flex-col">
-          <p
-            class="type-body-m max-w-[85%] self-end rounded-(--fp-radius-lg) bg-(--fp-brand-subtle) px-(--fp-space-16) py-(--fp-space-12) wrap-anywhere break-keep whitespace-pre-wrap text-(--fp-brand-on-subtle)"
-          >
-            {{ exchange.question }}
-          </p>
+        <ul
+          aria-label="자주 묻는 질문"
+          class="mt-(--fp-space-8) flex flex-wrap gap-x-(--fp-space-8)"
+        >
+          <li v-for="example in EXAMPLE_QUESTIONS" :key="example">
+            <button
+              type="button"
+              class="chip-target flex min-h-[44px] cursor-pointer items-center disabled:cursor-default"
+              :disabled="isAsking"
+              @click="ask(example)"
+            >
+              <span class="chip type-body-s-strong">{{ example }}</span>
+            </button>
+          </li>
+        </ul>
 
-          <div class="card mt-(--fp-space-12)">
-            <template v-if="!exchange.response">
-              <span
-                class="block size-[20px] animate-spin rounded-(--fp-radius-full) border-2 border-(--fp-brand-primary) border-t-transparent motion-reduce:animate-none"
-                aria-hidden="true"
+        <ol
+          ref="list"
+          role="log"
+          :aria-busy="isAsking"
+          class="mt-(--fp-space-16) flex flex-col gap-(--fp-space-24)"
+        >
+          <li v-for="exchange in exchanges" :key="exchange.id" class="flex flex-col">
+            <p
+              class="type-body-m max-w-[85%] self-end rounded-(--fp-radius-lg) bg-(--fp-brand-subtle) px-(--fp-space-16) py-(--fp-space-12) wrap-anywhere break-keep whitespace-pre-wrap text-(--fp-brand-on-subtle)"
+            >
+              {{ exchange.question }}
+            </p>
+
+            <div class="card mt-(--fp-space-12)">
+              <template v-if="!exchange.response">
+                <span
+                  class="block size-[20px] animate-spin rounded-(--fp-radius-full) border-2 border-(--fp-brand-primary) border-t-transparent motion-reduce:animate-none"
+                  aria-hidden="true"
+                />
+                <span class="sr-only">답변을 기다리는 중</span>
+              </template>
+
+              <RuleAnswerCard
+                v-else-if="exchange.response.answered"
+                :answer="exchange.response.answer"
+                :sources="exchange.response.sources"
               />
-              <span class="sr-only">답변을 기다리는 중</span>
-            </template>
 
-            <template v-else-if="exchange.response.answered">
-              <p class="type-body-m source-text text-(--fp-text-primary)">
-                {{ exchange.response.answer }}
-              </p>
-              <div
-                class="mt-(--fp-space-12) rounded-(--fp-radius-md) bg-(--fp-brand-subtle) p-(--fp-space-12)"
-              >
-                <p class="type-label text-(--fp-brand-on-subtle)">근거</p>
-                <ul class="flex flex-col gap-(--fp-space-12)">
-                  <li
-                    v-for="(source, index) in exchange.response.sources"
-                    :key="index"
-                    class="mt-(--fp-space-8)"
-                  >
-                    <p
-                      class="type-caption-strong wrap-anywhere break-keep text-(--fp-brand-on-subtle)"
-                    >
-                      {{ source.title }}
-                    </p>
-                    <blockquote
-                      class="type-caption source-text mt-(--fp-space-4) text-(--fp-brand-on-subtle)"
-                    >
-                      {{ source.excerpt }}
-                    </blockquote>
-                  </li>
-                </ul>
-              </div>
-            </template>
+              <template v-else>
+                <p class="type-body-m break-keep text-(--fp-text-primary)">
+                  이 시설의 규정 문서에서 관련 내용을 찾지 못했어요. 관리사무소에 직접 확인해
+                  주세요.
+                </p>
+                <AppButton
+                  v-if="exchange.response.phone"
+                  variant="secondary"
+                  size="medium"
+                  class="mt-(--fp-space-12) w-full"
+                  @click="callOffice(exchange.response.phone)"
+                >
+                  관리사무소에 문의하기
+                </AppButton>
+              </template>
+            </div>
 
-            <template v-else>
-              <p class="type-body-m break-keep text-(--fp-text-primary)">
-                이 시설의 규정 문서에서 관련 내용을 찾지 못했어요. 관리사무소에 직접 확인해 주세요.
-              </p>
-              <AppButton
-                v-if="exchange.response.phone"
-                variant="secondary"
-                size="medium"
-                class="mt-(--fp-space-12) w-full"
-                @click="callOffice(exchange.response.phone)"
-              >
-                관리사무소에 문의하기
-              </AppButton>
-            </template>
-          </div>
-
-          <p
-            v-if="exchange.response"
-            class="type-caption mt-(--fp-space-8) break-keep text-(--fp-text-secondary)"
-          >
-            {{
-              exchange.response.answered
-                ? 'AI 답변은 참고용이에요. 정확한 내용은 원문 규정을 확인해 주세요'
-                : '규정 문서에 없는 내용은 추측해서 답하지 않아요'
-            }}
-          </p>
-        </li>
-      </ol>
+            <p
+              v-if="exchange.response"
+              class="type-caption mt-(--fp-space-8) break-keep text-(--fp-text-secondary)"
+            >
+              {{
+                exchange.response.answered
+                  ? 'AI 답변은 참고용이에요. 정확한 내용은 원문 규정을 확인해 주세요'
+                  : '규정 문서에 없는 내용은 추측해서 답하지 않아요'
+              }}
+            </p>
+          </li>
+        </ol>
+      </template>
     </main>
 
     <form
@@ -295,13 +291,5 @@ function callOffice(phone: string): void {
   border: 1px solid var(--fp-border-default);
   border-radius: var(--fp-radius-lg);
   background: var(--fp-bg-default);
-}
-
-/* 원문의 줄바꿈·탭은 살리되, 탭과 긴 낱말이 360px을 넘지 않게 한다 */
-.source-text {
-  white-space: pre-wrap;
-  tab-size: 2;
-  word-break: keep-all;
-  overflow-wrap: anywhere;
 }
 </style>
