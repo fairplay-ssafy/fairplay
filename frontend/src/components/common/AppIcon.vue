@@ -34,6 +34,8 @@ const icons = {
     ],
   },
   back: { box: 22, stroke: 1.65, paths: ['M13.75 16.5L8.25 11L13.75 5.5'] },
+  /** back을 좌우로 뒤집은 것. 다른 화면으로 가는 줄 끝에 둔다 */
+  chevron: { box: 22, stroke: 1.65, paths: ['M8.25 5.5L13.75 11L8.25 16.5'] },
   handover: {
     box: 24,
     stroke: 2,
