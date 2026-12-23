@@ -45,7 +45,8 @@ public class FacilityFeeReviewApplier {
   @Transactional
   public void apply(Path reviewFile) {
     for (JsonNode review : readJson(reviewFile).path("facilities")) {
-      String name = review.path("name").asText();
+      // 검수 파일은 원본 장소명으로 적혀 있어 적재할 때와 같은 규칙으로 맞춘다
+      String name = FacilityNames.display(review.path("name").asText());
       String area = review.path("area").asText();
       List<String> serviceIds =
           mapper.convertValue(

@@ -126,8 +126,8 @@ class DemoSeedIntegrationTest {
                 SELECT COUNT(DISTINCT f.name) FROM slot sl
                 JOIN space s ON s.id = sl.space_id JOIN facility f ON f.id = s.facility_id
                 WHERE f.name IN ('삼청테니스장', '보라매공원', '선우공원', '난우공원 테니스장',
-                  '서울어린이대공원 잔디축구장', '보라매공원 관리사무소.>인조잔디축구장', '신도림테니스장',
-                  '월드컵공원 테니스장', '서울특별시 산악문화체험센터>난지천인조잔디축구장')
+                  '서울어린이대공원 잔디축구장', '보라매공원 인조잔디축구장', '신도림테니스장',
+                  '월드컵공원 테니스장', '난지천인조잔디축구장')
                 """))
         .isEqualTo(9);
   }
