@@ -89,6 +89,11 @@ const icons = {
     stroke: 1.8,
     paths: ['M20 6 9 17l-5-5'],
   },
+  user: {
+    box: 24,
+    stroke: 1.8,
+    paths: ['M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z', 'M5 21v-2a7 7 0 0 1 14 0v2'],
+  },
   sunrise: {
     box: 24,
     stroke: 1.8,

@@ -30,6 +30,8 @@ const activeSelectedId = computed(() =>
 /** 고정 확대 수준 */
 const INITIAL_LEVEL = 6
 const SELECTED_Z_INDEX = 10
+/** 시설을 선택해도 실제 내 위치가 가려지지 않게 한다 */
+const MY_LOCATION_Z_INDEX = SELECTED_Z_INDEX + 1
 /** 미리보기 범위에 반드시 넣는 가까운 시설 수. 다 넣으면 낮은 지도에서 핀이 겹친다 */
 const PREVIEW_FIT_COUNT = 3
 /** 시설이 모여 있어도 이보다 크게 확대하지 않는다 */
@@ -142,7 +144,15 @@ function syncMe(): void {
     return
   }
   const element = document.createElement('div')
-  const overlay = new maps.CustomOverlay({ position: toLatLng(mine), content: element })
+  // 위치 핀이 겹친 시설 마커의 클릭을 가로채지 않게 컨테이너부터 통과시킨다
+  element.style.pointerEvents = 'none'
+  const overlay = new maps.CustomOverlay({
+    position: toLatLng(mine),
+    content: element,
+    xAnchor: 0.5,
+    yAnchor: 1,
+  })
+  overlay.setZIndex(MY_LOCATION_Z_INDEX)
   overlay.setMap(map)
   me.value = { element, overlay }
 }
@@ -241,7 +251,16 @@ onBeforeUnmount(() => {
     </Teleport>
 
     <Teleport v-if="me" :to="me.element">
-      <span class="me-dot" role="img" aria-label="내 위치" />
+      <span class="me-marker" role="img" aria-label="내 위치">
+        <!-- 핀 끝과 받침의 중심이 실제 위치 좌표에 놓인다 -->
+        <svg class="me-pin" viewBox="0 0 40 48" aria-hidden="true">
+          <ellipse class="me-base" cx="20" cy="48" rx="8" ry="3" />
+          <path class="me-pin-body" d="M20 48C17 42 3 31 3 19a17 17 0 0 1 34 0c0 12-14 23-17 29Z" />
+        </svg>
+        <span class="me-person" aria-hidden="true">
+          <AppIcon name="user" :size="24" />
+        </span>
+      </span>
     </Teleport>
 
     <div
@@ -340,13 +359,39 @@ onBeforeUnmount(() => {
   pointer-events: none;
 }
 
-.me-dot {
+.me-marker {
+  position: relative;
   display: block;
-  width: 16px;
-  height: 16px;
-  border: 3px solid var(--fp-bg-default);
-  border-radius: var(--fp-radius-full);
-  background: var(--fp-brand-primary);
+  width: var(--fp-space-40);
+  height: calc(var(--fp-space-40) + var(--fp-space-8));
+  pointer-events: none;
+}
+
+.me-pin {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.me-base {
+  fill: var(--fp-brand-subtle);
+  stroke: var(--fp-brand-pressed);
+  stroke-width: 1.5;
+}
+
+.me-pin-body {
+  fill: var(--fp-brand-primary);
+  stroke: var(--fp-bg-default);
+  stroke-width: 3;
+  stroke-linejoin: round;
+}
+
+.me-person {
+  position: absolute;
+  top: var(--fp-space-8);
+  left: var(--fp-space-8);
+  color: var(--fp-text-inverse);
 }
 
 .map-control {
