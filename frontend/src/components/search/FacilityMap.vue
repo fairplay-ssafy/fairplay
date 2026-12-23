@@ -139,13 +139,13 @@ function syncMe(): void {
     return
   }
   const element = document.createElement('div')
-  // 장식 원이 겹친 시설 핀의 클릭을 가로채지 않게 컨테이너부터 통과시킨다
+  // 위치 핀이 겹친 시설 마커의 클릭을 가로채지 않게 컨테이너부터 통과시킨다
   element.style.pointerEvents = 'none'
   const overlay = new maps.CustomOverlay({
     position: toLatLng(mine),
     content: element,
     xAnchor: 0.5,
-    yAnchor: 0.5,
+    yAnchor: 1,
   })
   overlay.setZIndex(MY_LOCATION_Z_INDEX)
   overlay.setMap(map)
@@ -236,9 +236,15 @@ onBeforeUnmount(() => {
     </Teleport>
 
     <Teleport v-if="me" :to="me.element">
-      <!-- 바깥 원은 위치 식별을 위한 장식이며 GPS 정확도 반경이 아니다 -->
       <span class="me-marker" role="img" aria-label="내 위치">
-        <span class="me-dot" aria-hidden="true" />
+        <!-- 핀 끝과 받침의 중심이 실제 위치 좌표에 놓인다 -->
+        <svg class="me-pin" viewBox="0 0 40 48" aria-hidden="true">
+          <ellipse class="me-base" cx="20" cy="48" rx="8" ry="3" />
+          <path class="me-pin-body" d="M20 48C17 42 3 31 3 19a17 17 0 0 1 34 0c0 12-14 23-17 29Z" />
+        </svg>
+        <span class="me-person" aria-hidden="true">
+          <AppIcon name="user" :size="24" />
+        </span>
       </span>
     </Teleport>
 
@@ -309,24 +315,38 @@ onBeforeUnmount(() => {
 }
 
 .me-marker {
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  position: relative;
+  display: block;
   width: var(--fp-space-40);
-  height: var(--fp-space-40);
-  border: 1px solid var(--fp-border-brand);
-  border-radius: var(--fp-radius-full);
-  background: var(--fp-brand-subtle);
+  height: calc(var(--fp-space-40) + var(--fp-space-8));
   pointer-events: none;
 }
 
-.me-dot {
+.me-pin {
   display: block;
-  width: var(--fp-space-20);
-  height: var(--fp-space-20);
-  border: 3px solid var(--fp-bg-default);
-  border-radius: var(--fp-radius-full);
-  background: var(--fp-brand-primary);
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.me-base {
+  fill: var(--fp-brand-subtle);
+  stroke: var(--fp-brand-pressed);
+  stroke-width: 1.5;
+}
+
+.me-pin-body {
+  fill: var(--fp-brand-primary);
+  stroke: var(--fp-bg-default);
+  stroke-width: 3;
+  stroke-linejoin: round;
+}
+
+.me-person {
+  position: absolute;
+  top: var(--fp-space-8);
+  left: var(--fp-space-8);
+  color: var(--fp-text-inverse);
 }
 
 .map-control {
