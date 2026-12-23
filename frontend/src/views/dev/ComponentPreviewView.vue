@@ -44,7 +44,8 @@ const notificationSamples = ref<Notification[]>(
     type,
     title,
     body: `응봉공원 테니스장 · 12/5 (토) 20:00${detail}`,
-    reservationId: null,
+    // 짝수 번째는 예약이 있는 알림이라 읽은 뒤에도 눌린다(open)
+    reservationId: index % 2 === 0 ? null : index + 1,
     read,
     createdAt: '2026-12-05T18:16:30+09:00',
   })),
@@ -599,6 +600,7 @@ onUnmounted(() => {
         :key="item.notificationId"
         :item="item"
         @read="item.read = true"
+        @open="item.read = true"
       />
     </section>
 

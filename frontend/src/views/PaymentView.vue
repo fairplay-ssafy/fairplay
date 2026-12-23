@@ -9,6 +9,7 @@ import AppButton from '@/components/common/AppButton.vue'
 import NavHeader from '@/components/common/NavHeader.vue'
 import TimerChip from '@/components/common/TimerChip.vue'
 import TestPaymentSheet from '@/components/payment/TestPaymentSheet.vue'
+import MissedOfferResult from '@/components/reservation/MissedOfferResult.vue'
 import { useCountdown } from '@/composables/useCountdown'
 import { POLLING_INTERVAL_MS, usePolling } from '@/composables/usePolling'
 import { useToastStore } from '@/stores/useToastStore'
@@ -16,7 +17,8 @@ import { formatPrice, formatSlotPeriod } from '@/utils/format'
 
 /**
  * 결제 화면 (Figma Design PAY-a). 유료 HELD 예약을 남은 시간과 함께 보여 주고 테스트 결제창(PAY-b)을 연다.
- * HELD가 아니면 예약 상세로 보낸다. 무료 HELD(승계 수락)는 결제 UI 없이 예약 정보만 보여 준다 (수락은 다른 이슈)
+ * 기한이 지나 만료된 승계 예약은 넘어간 자리 화면(NOTI b)을 보여 주고, 그 밖의 HELD가 아닌 예약은 상세로 보낸다.
+ * 무료 HELD(승계 수락)는 결제 UI 없이 예약 정보만 보여 준다 (수락은 다른 이슈)
  */
 
 const route = useRoute()
@@ -37,6 +39,13 @@ const reservation = computed(() =>
 )
 
 const isHeld = computed(() => reservation.value?.status === 'HELD')
+/** 승계받은 자리를 기한 안에 잡지 못해 만료된 예약 */
+const missedOffer = computed(() => {
+  const detail = reservation.value
+  const isMissed =
+    detail?.type === 'SUCCESSION' && detail.status === 'EXPIRED' && detail.closeReason === 'TIMEOUT'
+  return isMissed ? detail : null
+})
 /** 결제할 금액. 무료(0원)면 결제 UI를 그리지 않는다 */
 const amount = computed(() => reservation.value?.slot.price ?? 0)
 const isPayable = computed(() => isHeld.value && amount.value > 0)
@@ -74,9 +83,9 @@ watch(reservationId, () => {
   void refresh()
 })
 
-// 결제할 수 없는 상태(확정·취소·만료)면 결제 화면 대신 예약 상세를 보여 준다
+// 결제할 수 없는 상태(확정·취소·만료)면 결제 화면 대신 예약 상세를 보여 준다. 넘어간 자리는 이 화면에서 알린다
 watch(reservation, (detail) => {
-  if (detail && detail.status !== 'HELD') {
+  if (detail && detail.status !== 'HELD' && !missedOffer.value) {
     void router.replace({
       name: 'reservation-detail',
       params: { reservationId: detail.reservationId },
@@ -127,7 +136,10 @@ async function pay(scenario: PaymentScenario): Promise<void> {
 </script>
 
 <template>
-  <NavHeader title="결제" fallback="/reservations" />
+  <NavHeader
+    :title="missedOffer ? '알림' : '결제'"
+    :fallback="missedOffer ? '/notifications' : '/reservations'"
+  />
 
   <main
     v-if="!reservation && error"
@@ -137,6 +149,8 @@ async function pay(scenario: PaymentScenario): Promise<void> {
       {{ error.message }}
     </p>
   </main>
+
+  <MissedOfferResult v-else-if="missedOffer" :reservation="missedOffer" />
 
   <main v-else-if="reservation && isHeld" class="flex flex-1 flex-col">
     <div class="flex flex-col gap-(--fp-space-16) px-(--fp-space-20) pt-(--fp-space-20)">
