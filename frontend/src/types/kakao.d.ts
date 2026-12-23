@@ -9,6 +9,8 @@ declare namespace kakao.maps {
 
   class LatLngBounds {
     constructor()
+    /** 남서(sw)·북동(ne) 꼭짓점으로 범위를 만든다 */
+    constructor(sw: LatLng, ne: LatLng)
     extend(position: LatLng): void
   }
 

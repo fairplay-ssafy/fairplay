@@ -14,6 +14,7 @@ import SearchFilterChips from '@/components/search/SearchFilterChips.vue'
 import SearchStart from '@/components/search/SearchStart.vue'
 import { useGeolocation } from '@/composables/useGeolocation'
 import { firstQueryValue, toFilterParams, useSearchFilters } from '@/composables/useSearchFilters'
+import { findFocusDistrict } from '@/constants/seoulDistricts'
 import { SPORT_CHIPS } from '@/constants/sports'
 import { hasKakaoMapKey } from '@/utils/kakaoMap'
 
@@ -33,6 +34,22 @@ const { coordinates, requestLocation } = useGeolocation()
 const conditionKey = computed(() =>
   JSON.stringify([q.value, sport.value, sort.value, favorite.value, toFilterParams(filters.value)]),
 )
+
+/** 검색어에서 서울 자치구 한 곳을 찾으면 지도를 그 구 전체에 맞춘다. 조회 좌표(lat·lng)는 계속 실제 내 위치다 */
+const focusDistrict = computed(() => findFocusDistrict(q.value))
+
+/**
+ * 같은 검색어를 다시 제출한 횟수. 주소가 바뀌지 않아 conditionKey가 그대로이므로(응답 매칭에 쓴다)
+ * 지도 중심 키에만 더해 다시 포커스한다
+ */
+const submitCount = ref(0)
+const mapCenterKey = computed(() => `${conditionKey.value}#${submitCount.value}`)
+
+function resubmit(): void {
+  if (!hasCondition.value) return
+  submitCount.value += 1
+  void load()
+}
 
 /** 검색창과 빈 결과에 보여 줄 검색 조건. 검색어가 없으면 종목 칩 이름(없으면 원본 값) */
 const searchLabel = computed(
@@ -162,11 +179,7 @@ function detailRoute(item: FacilitySummary) {
 </script>
 
 <template>
-  <SearchBar
-    :initial-value="searchLabel"
-    :autofocus="!hasCondition"
-    @resubmit="hasCondition && load()"
-  />
+  <SearchBar :initial-value="searchLabel" :autofocus="!hasCondition" @resubmit="resubmit" />
 
   <SearchFilterChips
     v-if="hasCondition"
@@ -190,7 +203,8 @@ function detailRoute(item: FacilitySummary) {
       <FacilityMap
         :items="current?.items ?? []"
         :selected-id="selectedId"
-        :center-key="conditionKey"
+        :center-key="mapCenterKey"
+        :focus-bounds="focusDistrict?.bounds ?? null"
         @select="toggleSelected"
         @unavailable="isMapUnavailable = true"
       />
