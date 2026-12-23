@@ -4,19 +4,23 @@ import { computed, onBeforeUnmount, onMounted, shallowRef, useTemplateRef, watch
 import type { FacilitySummary } from '@/api/types'
 import AppIcon from '@/components/common/AppIcon.vue'
 import { useGeolocation } from '@/composables/useGeolocation'
+import type { DistrictBounds, LatLngTuple } from '@/constants/seoulDistricts'
 import { facilityPinLabel } from '@/constants/statusLabels'
 import { loadKakaoMaps, type KakaoMaps } from '@/utils/kakaoMap'
 
 /**
  * 검색 결과 지도 (Figma Design SEARCH b). 핀은 CustomOverlay의 빈 요소에 Teleport로 그린 버튼이다.
  * centerKey: 검색 조건. 바뀐 조건의 첫 결과가 오면 중심을 다시 잡는다 (내 좌표, 없으면 첫 결과)
+ * focusBounds: 검색어의 자치구 표시 범위. 있으면 결과를 기다리지 않고 그 구 전체가 보이게 맞추고,
+ * 늦게 온 내 위치로 옮기지 않는다 (docs/api-spec.md 4번 "검색 지도 포커스")
  * preview: 홈의 보기 전용 미리보기. 확대·축소·현재 위치 버튼을 그리지 않고,
  * 사용자가 움직일 수 없으므로 내 위치와 가까운 시설이 보이게 범위를 맞춘다 (items는 거리순)
  */
-const { items, selectedId, centerKey, preview } = defineProps<{
+const { items, selectedId, centerKey, focusBounds, preview } = defineProps<{
   items: FacilitySummary[]
   selectedId: number | null
   centerKey: string
+  focusBounds?: DistrictBounds | null
   preview?: boolean
 }>()
 
@@ -38,6 +42,8 @@ const PREVIEW_FIT_COUNT = 3
 const PREVIEW_MIN_LEVEL = 4
 /** 핀 중심에서 가장자리까지 두는 여백(px). 핀 라벨과 아래쪽 지도 로고를 고려한다 */
 const PREVIEW_PADDING = { top: 24, side: 48, bottom: 32 }
+/** 구 범위 가장자리에서 지도 끝까지 두는 여백(px). 경계 근처 핀 라벨(높이 32px)과 아래쪽 지도 로고를 고려한다 */
+const FOCUS_PADDING = { top: 24, side: 48, bottom: 32 }
 
 interface Pin {
   item: FacilitySummary
@@ -57,6 +63,8 @@ let observer: ResizeObserver | null = null
 let isDisposed = false
 let centeredKey: string | null = null
 let isCenteredOnMe = false
+/** 자치구 범위에 맞춰 둔 상태. 지도 크기가 바뀌면 범위를 다시 맞춘다 */
+let isFocusedOnRegion = false
 /** 사용자가 지도를 끌었으면 늦게 온 내 위치로 옮기지 않는다 */
 let isMovedByUser = false
 /** 현재 위치 버튼을 눌렀는데 좌표가 아직 없다 */
@@ -71,25 +79,58 @@ function toLatLng(position: { lat: number; lng: number }): kakao.maps.LatLng {
   return new maps.LatLng(position.lat, position.lng)
 }
 
+function fromTuple([lat, lng]: LatLngTuple): kakao.maps.LatLng {
+  return toLatLng({ lat, lng })
+}
+
+/** 지도가 없으면 만들고, 있으면 중심만 옮긴다 */
+function placeMap(position: kakao.maps.LatLng): void {
+  if (!maps || !container.value) return
+  if (map) {
+    map.setCenter(position)
+    return
+  }
+  map = new maps.Map(container.value, { center: position, level: INITIAL_LEVEL })
+  maps.event.addListener(map, 'dragstart', onDragStart)
+  isReady.value = true
+}
+
+function fitFocus(): void {
+  if (!maps || !map || !focusBounds) return
+  const bounds = new maps.LatLngBounds(fromTuple(focusBounds.sw), fromTuple(focusBounds.ne))
+  const { top, side, bottom } = FOCUS_PADDING
+  map.setBounds(bounds, top, side, bottom, side)
+}
+
 function center(): void {
   const first = items[0]
   if (!maps || !container.value) return
   const mine = coordinates.value
   const target = mine ?? first
+  const isNewKey = centeredKey !== centerKey
 
-  if (first && target && centeredKey !== centerKey) {
-    if (map) {
-      map.setCenter(toLatLng(target))
-    } else {
-      map = new maps.Map(container.value, { center: toLatLng(target), level: INITIAL_LEVEL })
-      maps.event.addListener(map, 'dragstart', onDragStart)
-      isReady.value = true
-    }
+  if (isNewKey && focusBounds && !preview) {
+    const { sw, ne } = focusBounds
+    placeMap(fromTuple([(sw[0] + ne[0]) / 2, (sw[1] + ne[1]) / 2]))
+    fitFocus()
     centeredKey = centerKey
+    isFocusedOnRegion = true
+    isCenteredOnMe = false
+    isMovedByUser = false
+  } else if (isNewKey && first && target) {
+    placeMap(toLatLng(target))
+    centeredKey = centerKey
+    isFocusedOnRegion = false
     isCenteredOnMe = Boolean(mine)
     isMovedByUser = false
-  } else if (map && mine && (isWaitingForMe || (!isCenteredOnMe && !isMovedByUser))) {
+  } else if (
+    map &&
+    mine &&
+    (isWaitingForMe || (!isFocusedOnRegion && !isCenteredOnMe && !isMovedByUser))
+  ) {
+    // 지역에 맞춰 둔 지도는 늦게 온 내 위치로 옮기지 않는다. 현재 위치 버튼으로 기다린 때만 옮긴다
     map.panTo(toLatLng(mine))
+    isFocusedOnRegion = false
     isCenteredOnMe = true
   }
   if (mine) isWaitingForMe = false
@@ -167,11 +208,16 @@ function render(): void {
 
 function zoom(step: number): void {
   map?.setLevel(map.getLevel() + step)
+  // 직접 바꾼 확대 수준을 지도 크기가 바뀔 때 구 범위로 되돌리지 않는다
+  if (isFocusedOnRegion) isMovedByUser = true
 }
 
+/** 실제 내 위치로만 옮긴다. 위치를 얻지 못하면(권한 거부 등) 기본 좌표로 옮기지 않고 그대로 둔다 */
 function moveToMe(): void {
   if (coordinates.value) {
     map?.panTo(toLatLng(coordinates.value))
+    isFocusedOnRegion = false
+    isCenteredOnMe = true
     return
   }
   isWaitingForMe = true
@@ -196,6 +242,12 @@ onMounted(async () => {
     if (preview) {
       map.relayout()
       fitPreview()
+      return
+    }
+    // 시트 높이가 바뀌어도 구 전체가 시트 위 지도 안에 보이게 다시 맞춘다
+    if (isFocusedOnRegion && !isMovedByUser) {
+      map.relayout()
+      fitFocus()
       return
     }
     const position = map.getCenter()
