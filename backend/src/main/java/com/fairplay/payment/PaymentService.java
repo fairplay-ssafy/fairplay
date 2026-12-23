@@ -1,6 +1,7 @@
 package com.fairplay.payment;
 
 import com.fairplay.global.config.ClockConfig;
+import com.fairplay.global.config.PolicyProperties;
 import com.fairplay.global.error.*;
 import com.fairplay.global.history.StatusHistoryRecorder;
 import com.fairplay.global.history.domain.HistoryTargetType;
@@ -29,16 +30,14 @@ public class PaymentService {
   private final PaymentRepository payments;
   private final PaymentStore store;
   private final StatusHistoryRecorder history;
-
-  @org.springframework.beans.factory.annotation.Value("${fairplay.payment.delay-seconds:30}")
-  private int delaySeconds;
+  private final PolicyProperties policy;
 
   public record InProgressData(Long paymentId) {}
 
   public record ExpiredData(ReservationType type) {}
 
-  /** docs/api-spec.md 10번 표: 승계 예약의 PAYMENT_EXPIRED는 자리가 다음 대기자에게 넘어갔다고 알린다 */
-  private static final String SUCCESSION_EXPIRED_MESSAGE = "결제 기한이 지났어요. 자리는 다음 대기자에게 넘어갔어요";
+  /** docs/api-spec.md 10번 표: 승계 예약의 PAYMENT_EXPIRED는 자리가 다음 순서로 넘어간다고 알린다 */
+  private static final String SUCCESSION_EXPIRED_MESSAGE = "결제 기한이 지났어요. 자리는 다음 순서로 넘어가요";
 
   private static BusinessException expired(Reservation reservation) {
     ExpiredData data = new ExpiredData(reservation.getType());
@@ -99,7 +98,8 @@ public class PaymentService {
     if (reservations.countBeforeExpiry(reservationId) == 0) throw expired(reservation);
 
     if (request.scenario().equals("DELAY")) {
-      if (payments.pendIfRequested(attempt.id(), delaySeconds) == 0) throw expired(reservation);
+      if (payments.pendIfRequested(attempt.id(), policy.payment().delaySeconds()) == 0)
+        throw expired(reservation);
       history.record(HistoryTargetType.PAYMENT, attempt.id(), null, PaymentStatus.REQUESTED, null);
       history.record(
           HistoryTargetType.PAYMENT,

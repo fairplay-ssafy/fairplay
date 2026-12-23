@@ -61,7 +61,7 @@ management:
 # 정책값 (요구사항 명세서 1-1). 시연 모드는 application-demo.yml에서 덮어쓴다
 fairplay:
   reservation:
-    expiry-interval: 5s
+    expiry-interval: 5s # 결제 기한이 지난 HELD 예약을 찾는 주기
   facility:
     seed:
       # local/demo 시작 시 적재. 원본 JSON 경로를 비워 두면 실행하지 않는다.
@@ -76,6 +76,9 @@ fairplay:
     minutes: 10
   succession:
     hold-minutes: 10 # 승계 임시 예약의 결제·무료 수락 기한(분). 선착순 기한(hold.minutes)과 따로 둔다 (요구사항 1-1)
+  payment:
+    delay-seconds: 30 # DELAY 시나리오에서 가짜 PG가 응답하기까지의 시간(초)
+    processing-interval: 1s # 응답 시각이 지난 지연 결제를 찾는 주기
   cancel:
     deadline-minutes: 60 # 이용 시작 몇 분 전까지 취소할 수 있는지. 정확히 이 시각부터 취소 불가. 예약 상세와 예약 취소(#58)가 함께 쓴다
   kafka:

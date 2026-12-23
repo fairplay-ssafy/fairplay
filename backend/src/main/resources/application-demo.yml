@@ -2,6 +2,13 @@
 fairplay:
   hold:
     minutes: 1
+  succession:
+    hold-minutes: 1
+  payment:
+    # HOLD 기한(1분)보다 10초 길게 둔다. 시연에서 DELAY를 고르면 응답 전에 기한이 지나 늦은 승인 자동 환불(PAY-f)이 된다.
+    # 지연 뒤 승인 확정은 local(30초)에서 본다
+    delay-seconds: 70
+  # 만료 주기(reservation.expiry-interval)는 기본값 5초를 그대로 쓴다. 기한 1분에 비해 충분히 짧다
   facility:
     seed:
       # backend/에서 실행하는 기준의 상대 경로

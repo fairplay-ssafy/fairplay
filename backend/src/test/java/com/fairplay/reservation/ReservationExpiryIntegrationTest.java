@@ -168,7 +168,7 @@ class ReservationExpiryIntegrationTest {
 
     assertThat(jdbc.queryForMap("SELECT user_id,type,reservation_id,title FROM notification"))
         .containsEntry("type", "OFFER_EXPIRED")
-        .containsEntry("title", "기한이 지나 다음 대기자에게 넘어갔어요")
+        .containsEntry("title", "결제 기한이 지나 자리가 다음 순서로 넘어가요")
         .satisfies(
             row -> {
               assertThat(((Number) row.get("user_id")).longValue()).isEqualTo(user);
@@ -190,7 +190,7 @@ class ReservationExpiryIntegrationTest {
     expiry.expire(reservation);
 
     assertThat(jdbc.queryForObject("SELECT title FROM notification", String.class))
-        .isEqualTo("수락 기한이 지나 다음 대기자에게 넘어갔어요");
+        .isEqualTo("수락 기한이 지나 자리가 다음 순서로 넘어가요");
     assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM payment", Integer.class)).isZero();
   }
 
