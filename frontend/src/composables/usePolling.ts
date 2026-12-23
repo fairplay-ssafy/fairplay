@@ -3,6 +3,9 @@ import { onMounted, onUnmounted, shallowRef, toValue, watch, type MaybeRefOrGett
 /** 홈 카드·대기 순번·알림 배지의 조회 주기 (docs/requirements.md 3번) */
 export const POLLING_INTERVAL_MS = 10_000
 
+/** 응답 지연 결제(PAY-c)의 결과 확인 주기 (docs/requirements.md "결제 지연 확인 2초", docs/api-spec.md 5번) */
+export const PAYMENT_POLLING_INTERVAL_MS = 2_000
+
 interface UsePollingOptions {
   /** 거짓이면 조회하지 않는다. 생략하면 화면에 있는 동안 계속 조회한다 */
   enabled?: MaybeRefOrGetter<boolean>
