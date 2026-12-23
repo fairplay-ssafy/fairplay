@@ -7,11 +7,24 @@ declare namespace kakao.maps {
     constructor(lat: number, lng: number)
   }
 
+  class LatLngBounds {
+    constructor()
+    extend(position: LatLng): void
+  }
+
   class Map {
     constructor(container: HTMLElement, options: { center: LatLng; level: number })
     getCenter(): LatLng
     setCenter(position: LatLng): void
     panTo(position: LatLng): void
+    /** 범위가 여백(px) 안쪽에 다 들어오게 중심과 확대 수준을 바꾼다 */
+    setBounds(
+      bounds: LatLngBounds,
+      paddingTop?: number,
+      paddingRight?: number,
+      paddingBottom?: number,
+      paddingLeft?: number,
+    ): void
     getLevel(): number
     /** 작을수록 크게 보인다 */
     setLevel(level: number): void

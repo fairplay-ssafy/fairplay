@@ -5,6 +5,7 @@ import { RouterLink } from 'vue-router'
 import AppHeader from '@/components/common/AppHeader.vue'
 import AppIcon from '@/components/common/AppIcon.vue'
 import HomeFavorites from '@/components/facility/HomeFavorites.vue'
+import HomeNearbyMap from '@/components/facility/HomeNearbyMap.vue'
 import HomeActiveReservations from '@/components/reservation/HomeActiveReservations.vue'
 import { SPORT_CHIPS } from '@/constants/sports'
 import { useAuthStore } from '@/stores/useAuthStore'
@@ -68,7 +69,8 @@ const greeting = computed(() =>
       </ul>
     </nav>
 
-    <!-- 지도 미리보기 (#42) -->
+    <!-- 지도 미리보기 (#42). 비로그인에게도 보인다 -->
+    <HomeNearbyMap />
 
     <!-- 즐겨찾는 시설 (#43). 결제 필요 카드처럼 로그인했을 때만 그리고, 사용자가 바뀌면 새로 만든다 -->
     <HomeFavorites

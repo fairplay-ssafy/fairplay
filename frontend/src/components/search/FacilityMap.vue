@@ -10,11 +10,14 @@ import { loadKakaoMaps, type KakaoMaps } from '@/utils/kakaoMap'
 /**
  * 검색 결과 지도 (Figma Design SEARCH b). 핀은 CustomOverlay의 빈 요소에 Teleport로 그린 버튼이다.
  * centerKey: 검색 조건. 바뀐 조건의 첫 결과가 오면 중심을 다시 잡는다 (내 좌표, 없으면 첫 결과)
+ * preview: 홈의 보기 전용 미리보기. 확대·축소·현재 위치 버튼을 그리지 않고,
+ * 사용자가 움직일 수 없으므로 내 위치와 가까운 시설이 보이게 범위를 맞춘다 (items는 거리순)
  */
-const { items, selectedId, centerKey } = defineProps<{
+const { items, selectedId, centerKey, preview } = defineProps<{
   items: FacilitySummary[]
   selectedId: number | null
   centerKey: string
+  preview?: boolean
 }>()
 
 const emit = defineEmits<{ select: [facilityId: number]; unavailable: [] }>()
@@ -22,6 +25,12 @@ const emit = defineEmits<{ select: [facilityId: number]; unavailable: [] }>()
 /** 고정 확대 수준 */
 const INITIAL_LEVEL = 6
 const SELECTED_Z_INDEX = 10
+/** 미리보기 범위에 반드시 넣는 가까운 시설 수. 다 넣으면 낮은 지도에서 핀이 겹친다 */
+const PREVIEW_FIT_COUNT = 3
+/** 시설이 모여 있어도 이보다 크게 확대하지 않는다 */
+const PREVIEW_MIN_LEVEL = 4
+/** 핀 중심에서 가장자리까지 두는 여백(px). 핀 라벨과 아래쪽 지도 로고를 고려한다 */
+const PREVIEW_PADDING = { top: 24, side: 48, bottom: 32 }
 
 interface Pin {
   item: FacilitySummary
@@ -79,6 +88,16 @@ function center(): void {
   if (mine) isWaitingForMe = false
 }
 
+function fitPreview(): void {
+  if (!maps || !map || items.length === 0) return
+  const bounds = new maps.LatLngBounds()
+  for (const item of items.slice(0, PREVIEW_FIT_COUNT)) bounds.extend(toLatLng(item))
+  if (coordinates.value) bounds.extend(toLatLng(coordinates.value))
+  const { top, side, bottom } = PREVIEW_PADDING
+  map.setBounds(bounds, top, side, bottom, side)
+  if (map.getLevel() < PREVIEW_MIN_LEVEL) map.setLevel(PREVIEW_MIN_LEVEL)
+}
+
 function syncPins(): void {
   if (!maps || !map) return
   const previous = new Map(pins.value.map((pin) => [pin.item.facilityId, pin]))
@@ -124,7 +143,9 @@ function syncMe(): void {
 }
 
 function render(): void {
-  center()
+  // 미리보기의 center()는 지도를 만들 때만 쓴다. 이후의 panTo는 맞춘 범위를 덮어쓴다
+  if (!preview || !map) center()
+  if (preview) fitPreview()
   syncPins()
   syncMe()
 }
@@ -157,6 +178,11 @@ onMounted(async () => {
   if (!container.value) return
   observer = new ResizeObserver(() => {
     if (!map) return
+    if (preview) {
+      map.relayout()
+      fitPreview()
+      return
+    }
     const position = map.getCenter()
     map.relayout()
     map.setCenter(position)
@@ -204,7 +230,7 @@ onBeforeUnmount(() => {
     </Teleport>
 
     <div
-      v-if="isReady"
+      v-if="isReady && !preview"
       class="absolute right-(--fp-space-12) bottom-(--fp-space-32) z-10 flex flex-col gap-(--fp-space-8)"
     >
       <button type="button" class="map-control" aria-label="지도 확대" @click="zoom(-1)">
