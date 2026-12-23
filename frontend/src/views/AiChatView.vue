@@ -120,11 +120,10 @@ async function ask(text: string): Promise<void> {
   } catch (reason) {
     const index = thread.findIndex((item) => item.id === exchangeId)
     if (index >= 0) thread.splice(index, 1)
-    if (current !== generation) return
-    // 다시 보낼 수 있게 남긴다. 칩을 누른 경우 쓰던 글이 있으면 덮지 않는다
-    if (!draft.value.trim()) draft.value = message
-    // 401은 로그인 화면으로 이동하므로 토스트를 띄우지 않는다
+    // 화면을 나갔다 온 뒤에도 질문이 왜 사라졌는지 알린다. 401은 로그인 화면으로 이동하므로 띄우지 않는다
     if (reason instanceof ApiError && reason.code !== 'UNAUTHORIZED') toast.error(reason.message)
+    // 다시 보낼 수 있게 남긴다. 칩을 누른 경우 쓰던 글이 있으면 덮지 않는다
+    if (current === generation && !draft.value.trim()) draft.value = message
   }
 }
 
