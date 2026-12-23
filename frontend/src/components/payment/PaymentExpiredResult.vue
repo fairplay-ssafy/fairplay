@@ -27,11 +27,12 @@ const emit = defineEmits<{ register: [] }>()
 const isSuccession = computed(() => reservation.type === 'SUCCESSION')
 
 const bannerText = computed(() => {
-  // "서버 message 그대로" 규칙의 예외: 서버의 PAYMENT_EXPIRED message가 승계 예약에서도 일반 문구
-  // ("자리와 오늘 예약 한도가 돌아왔어요")로 와서(백엔드 버그, #55 계획) 승계는 docs/api-spec.md 10번
-  // PAYMENT_EXPIRED의 승계 문구를 그대로 고정해 보여 준다. 조회로 만료를 안 경우에도 같은 문구다
-  if (isSuccession.value) return '결제 기한이 지났어요. 자리는 다음 대기자에게 넘어갔어요'
-  return message ?? '결제 기한이 지났어요. 자리와 오늘 예약 한도가 돌아왔어요'
+  // 결제 중 409 PAYMENT_EXPIRED면 서버 message(승계는 서버가 승계 문구를 보낸다)를 그대로 쓴다.
+  // 조회로 만료를 안 경우에는 message가 없어 docs/api-spec.md 10번 PAYMENT_EXPIRED 문구(Design PAY-e·h와 같음)를 쓴다
+  if (message) return message
+  return isSuccession.value
+    ? '결제 기한이 지났어요. 자리는 다음 대기자에게 넘어갔어요'
+    : '결제 기한이 지났어요. 자리와 오늘 예약 한도가 돌아왔어요'
 })
 
 // 승계: Design(PAY-h)은 "대기 2순위에게 배정됐어요"지만 다음 배정 순번은 응답에 없어 순번 없이 쓴다 (#55 계획 2번).
