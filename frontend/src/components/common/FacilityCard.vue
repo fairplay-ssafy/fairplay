@@ -49,7 +49,7 @@ const meta = computed(() =>
       alt=""
       loading="lazy"
       class="size-[64px] shrink-0 rounded-(--fp-radius-md) bg-(--fp-bg-muted) object-cover"
-      @error="brokenImageUrl = item.imageUrl"
+      @error="brokenImageUrl = ($event.target as HTMLImageElement).getAttribute('src')"
     />
     <div
       v-else
