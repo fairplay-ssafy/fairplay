@@ -67,7 +67,8 @@ onMounted(async () => {
       </li>
     </ul>
 
-    <div v-else class="py-(--fp-space-24)">
+    <!-- 배경 그림은 장식이다 -->
+    <div v-else class="empty-art py-(--fp-space-24)">
       <EmptyState
         icon="star"
         title="즐겨찾는 시설이 없어요"
@@ -84,3 +85,23 @@ onMounted(async () => {
     </div>
   </section>
 </template>
+
+<style scoped>
+/* 선 그림을 네 모서리에 나눠 둔다. 가운데 글자·버튼과 겹치지 않는 크기다 */
+.empty-art {
+  background-image:
+    url('@/assets/favorites-empty-shuttle.webp'), url('@/assets/favorites-empty-football.webp'),
+    url('@/assets/favorites-empty-tennis.webp'), url('@/assets/favorites-empty-pool.webp');
+  background-position:
+    left var(--fp-space-24) top var(--fp-space-8),
+    right var(--fp-space-8) top var(--fp-space-8),
+    left var(--fp-space-4) bottom var(--fp-space-4),
+    right var(--fp-space-4) bottom var(--fp-space-8);
+  background-size:
+    52px auto,
+    112px auto,
+    72px auto,
+    100px auto;
+  background-repeat: no-repeat;
+}
+</style>
