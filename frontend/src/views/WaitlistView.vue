@@ -1,18 +1,42 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 
-import { ApiError } from '@/api/types'
+import { abandonReservation } from '@/api/reservation'
+import { ApiError, type ErrorCode } from '@/api/types'
 import { cancelWaitlist, getMyWaitlists } from '@/api/waitlist'
 import AppButton from '@/components/common/AppButton.vue'
 import AppHeader from '@/components/common/AppHeader.vue'
 import ConfirmModal from '@/components/common/ConfirmModal.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import WaitlistItem from '@/components/waitlist/WaitlistItem.vue'
+import { formatRemaining, useCountdown } from '@/composables/useCountdown'
 import { POLLING_INTERVAL_MS, usePolling } from '@/composables/usePolling'
+import { isFreeSuccession } from '@/constants/statusLabels'
 import { useToastStore } from '@/stores/useToastStore'
 
 const toast = useToastStore()
 const { data, error, refresh } = usePolling(getMyWaitlists, POLLING_INTERVAL_MS)
+
+// 서버가 OFFERED를 맨 위에 기한 순으로 준다
+const offered = computed(() => data.value?.items.filter((item) => item.status === 'OFFERED') ?? [])
+const waiting = computed(() => data.value?.items.filter((item) => item.status === 'WAITING') ?? [])
+
+const nextOffer = computed(() => offered.value[0] ?? null)
+const expiresAt = computed(() => nextOffer.value?.expiresAt ?? null)
+const { remainingMs } = useCountdown(expiresAt, { onExpire: () => void refresh() })
+
+/** 0초인데 서버가 아직 OFFERED면 배너와 CTA를 숨기고 다음 polling을 따른다 */
+const deadline = computed(() => {
+  const offer = nextOffer.value
+  if (!offer || remainingMs.value < 1000) return null
+  const time = formatRemaining(remainingMs.value)
+  const isFree = isFreeSuccession({ type: 'SUCCESSION', slot: offer.slot })
+  return {
+    reservationId: offer.reservationId,
+    banner: `대기했던 자리가 잡혔어요. ${time} 안에 ${isFree ? '확정해 주세요' : '결제하면 확정돼요'}`,
+    action: `${isFree ? '예약 확정' : '결제하러 가기'} · ${time} 남음`,
+  }
+})
 
 /** 모달의 대상. 순번은 polling으로 바뀌므로 번호만 저장하고 최신 data에서 읽는다 */
 const targetId = ref<number | null>(null)
@@ -30,6 +54,18 @@ const isModalOpen = computed({
   get: () => targetId.value !== null,
   set: (open: boolean) => {
     if (!open) targetId.value = null
+  },
+})
+
+const abandonTargetId = ref<number | null>(null)
+const isAbandoning = ref(false)
+const abandonTarget = computed(
+  () => offered.value.find((item) => item.waitlistId === abandonTargetId.value) ?? null,
+)
+const isAbandonModalOpen = computed({
+  get: () => abandonTargetId.value !== null,
+  set: (open: boolean) => {
+    if (!open) abandonTargetId.value = null
   },
 })
 
@@ -80,6 +116,47 @@ async function cancel(): Promise<void> {
     isCancelling.value = false
   }
 }
+
+function closeAbandonModal(): void {
+  abandonTargetId.value = null
+  void restoreFocus()
+}
+
+// 만료 등으로 대상이 사라지면 모달을 닫는다. 요청 중이면 응답 처리에 맡긴다
+watch([abandonTarget, isAbandoning], ([item, abandoning]) => {
+  if (!item && abandonTargetId.value !== null && !abandoning) closeAbandonModal()
+})
+
+/** 다시 보내도 결과가 같은 오류. 모달을 닫고 다시 조회한다 (adr/61) */
+const FINAL_ABANDON_ERRORS: ErrorCode[] = [
+  'INVALID_STATE',
+  'PAYMENT_IN_PROGRESS',
+  'FORBIDDEN',
+  'NOT_FOUND',
+]
+
+async function abandon(): Promise<void> {
+  const item = abandonTarget.value
+  if (!item || isAbandoning.value) return
+  isAbandoning.value = true
+  try {
+    await abandonReservation(item.reservationId)
+    await refresh()
+    closeAbandonModal()
+  } catch (reason) {
+    if (reason instanceof ApiError && reason.code === 'UNAUTHORIZED') return
+    if (reason instanceof ApiError && FINAL_ABANDON_ERRORS.includes(reason.code)) {
+      closeAbandonModal()
+      toast.error(reason.message)
+      await refresh()
+      void restoreFocus()
+      return
+    }
+    toast.error(reason instanceof Error ? reason.message : String(reason))
+  } finally {
+    isAbandoning.value = false
+  }
+}
 </script>
 
 <template>
@@ -109,20 +186,52 @@ async function cancel(): Promise<void> {
       </EmptyState>
     </div>
 
-    <div v-else-if="data" class="flex flex-col gap-(--fp-space-12) p-(--fp-space-20)">
-      <p ref="summary" tabindex="-1" class="type-body-s-strong text-(--fp-text-primary)">
-        대기 중 {{ data.activeCount }}건 · 최대 {{ data.limit }}건
-      </p>
-      <ul class="flex flex-col gap-(--fp-space-12)">
-        <li v-for="item in data.items" :key="item.waitlistId">
-          <WaitlistItem :item="item" @cancel="openModal(item.waitlistId)" />
-        </li>
-      </ul>
-      <p class="type-caption break-keep text-(--fp-text-secondary)">
-        대기를 등록한 시각 순서예요. 앞사람이 취소하면 1순위에게 자리가 자동으로 잡히고, 기한 안에
-        결제하지 않으면 다음 순번으로 넘어가요.
-      </p>
-    </div>
+    <template v-else-if="data">
+      <div class="flex flex-col gap-(--fp-space-12) p-(--fp-space-20)">
+        <!-- 매초 바뀌므로 role="alert"·aria-live를 붙이지 않는다 -->
+        <p
+          v-if="deadline"
+          class="type-body-s-strong rounded-(--fp-radius-md) bg-(--fp-status-pending-bg) px-(--fp-space-16) py-(--fp-space-12) break-keep text-(--fp-status-pending-fg)"
+        >
+          {{ deadline.banner }}
+        </p>
+        <p ref="summary" tabindex="-1" class="type-body-s-strong text-(--fp-text-primary)">
+          대기 중 {{ data.activeCount }}건 · 최대 {{ data.limit }}건
+        </p>
+        <ul v-if="offered.length > 0" class="flex flex-col gap-(--fp-space-12)">
+          <li v-for="item in offered" :key="item.waitlistId">
+            <WaitlistItem :item="item" @abandon="abandonTargetId = item.waitlistId" />
+          </li>
+        </ul>
+        <h2
+          v-if="offered.length > 0 && waiting.length > 0"
+          class="type-body-s-strong mt-(--fp-space-8) text-(--fp-text-primary)"
+        >
+          다른 대기
+        </h2>
+        <ul v-if="waiting.length > 0" class="flex flex-col gap-(--fp-space-12)">
+          <li v-for="item in waiting" :key="item.waitlistId">
+            <WaitlistItem :item="item" @cancel="openModal(item.waitlistId)" />
+          </li>
+        </ul>
+        <p class="type-caption break-keep text-(--fp-text-secondary)">
+          대기를 등록한 시각 순서예요. 앞사람이 취소하면 1순위에게 자리가 자동으로 잡히고, 기한 안에
+          결제하지 않으면 다음 순번으로 넘어가요.
+        </p>
+      </div>
+      <!-- TabBar(높이 65px) 바로 위에 붙인다 -->
+      <div
+        v-if="deadline"
+        class="sticky bottom-[65px] mt-auto border-t border-(--fp-border-default) bg-(--fp-bg-default) px-(--fp-space-20) py-(--fp-space-12)"
+      >
+        <AppButton
+          class="w-full"
+          :to="{ name: 'payment', params: { reservationId: deadline.reservationId } }"
+        >
+          {{ deadline.action }}
+        </AppButton>
+      </div>
+    </template>
 
     <ConfirmModal
       v-model:open="isModalOpen"
@@ -131,6 +240,14 @@ async function cancel(): Promise<void> {
       confirm-label="대기 취소"
       :loading="isCancelling"
       @confirm="cancel"
+    />
+    <ConfirmModal
+      v-model:open="isAbandonModalOpen"
+      title="배정을 포기할까요?"
+      description="포기하면 자리가 다음 순번에게 넘어가요."
+      confirm-label="배정 포기"
+      :loading="isAbandoning"
+      @confirm="abandon"
     />
   </main>
 </template>
