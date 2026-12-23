@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onUnmounted, ref, useId, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, ref, useId, useTemplateRef } from 'vue'
 
 import AppIcon from '@/components/common/AppIcon.vue'
 
@@ -14,7 +14,6 @@ const { spaces, selectedId } = defineProps<{
 const emit = defineEmits<{ select: [spaceId: number] }>()
 
 const listId = useId()
-const root = useTemplateRef('root')
 const trigger = useTemplateRef('trigger')
 const list = useTemplateRef('list')
 const open = ref(false)
@@ -58,7 +57,7 @@ function onListKeydown(event: KeyboardEvent): void {
   const index = items.findIndex((item) => item === document.activeElement)
   const next: Record<string, number> = {
     ArrowDown: (index + 1) % items.length,
-    ArrowUp: (index - 1 + items.length) % items.length,
+    ArrowUp: index <= 0 ? items.length - 1 : index - 1,
     Home: 0,
     End: items.length - 1,
   }
@@ -67,20 +66,10 @@ function onListKeydown(event: KeyboardEvent): void {
   event.preventDefault()
   items[target]?.focus()
 }
-
-function onOutsidePointer(event: PointerEvent): void {
-  if (event.target instanceof Node && !root.value?.contains(event.target)) close(false)
-}
-
-watch(open, (value) => {
-  if (value) document.addEventListener('pointerdown', onOutsidePointer)
-  else document.removeEventListener('pointerdown', onOutsidePointer)
-})
-onUnmounted(() => document.removeEventListener('pointerdown', onOutsidePointer))
 </script>
 
 <template>
-  <div ref="root" class="relative flex max-w-1/2 min-w-0">
+  <div class="relative flex max-w-1/2 min-w-0">
     <!-- 긴 코트 이름은 줄인다. 전체 이름은 열리는 목록에 보인다 -->
     <button
       ref="trigger"
@@ -95,13 +84,17 @@ onUnmounted(() => document.removeEventListener('pointerdown', onOutsidePointer))
       <span class="truncate">{{ selectedName }}</span>
       <span class="shrink-0" aria-hidden="true">&nbsp;▾</span>
     </button>
+    <!-- 바깥 누르기가 뒤의 예약 버튼까지 가지 않게 투명한 막이 받는다 -->
+    <div v-if="open" class="fixed inset-0 z-10" aria-hidden="true" @click="close(true)" />
+    <!-- tabindex: 여백이나 스크롤바를 눌러도 포커스가 목록에 남아 Esc가 듣는다 -->
     <ul
       v-if="open"
       :id="listId"
       ref="list"
       role="listbox"
+      tabindex="-1"
       aria-label="코트"
-      class="court-list absolute top-full right-0 z-10 max-h-[264px] w-max max-w-[280px] min-w-[180px] overflow-y-auto border border-(--fp-border-default) bg-(--fp-bg-default) p-(--fp-space-8)"
+      class="court-list absolute top-full right-0 z-20 max-h-[264px] w-max max-w-[280px] min-w-[180px] overflow-y-auto border border-(--fp-border-default) bg-(--fp-bg-default) p-(--fp-space-8)"
       @keydown="onListKeydown"
     >
       <li
@@ -130,6 +123,6 @@ onUnmounted(() => document.removeEventListener('pointerdown', onOutsidePointer))
 <style scoped>
 .court-list {
   border-radius: var(--fp-radius-xl);
-  box-shadow: 0 8px 28px rgb(17 24 39 / 18%);
+  box-shadow: 0 8px 28px color-mix(in srgb, var(--fp-text-primary) 18%, transparent);
 }
 </style>

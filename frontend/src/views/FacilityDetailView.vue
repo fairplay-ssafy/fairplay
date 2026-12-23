@@ -583,6 +583,4 @@ const todaySummary = computed(() => {
   background: var(--fp-brand-primary);
   color: var(--fp-text-inverse);
 }
-
-/* select는 투명하게 겹쳐 있으므로 포커스 테두리는 보이는 글자 둘레에 그린다 */
 </style>
