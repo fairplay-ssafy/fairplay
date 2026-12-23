@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
+import AppIcon, { type IconName } from '@/components/common/AppIcon.vue'
 import type { SearchFilters, SearchTimeFilter } from '@/composables/useSearchFilters'
 import { formatDateChip } from '@/utils/format'
 
@@ -33,24 +34,34 @@ function toggleTime(time: SearchTimeFilter): void {
   emit('change', { time: filters.time === time ? null : time })
 }
 
-const toggles = computed(() => [
-  {
-    label: '빈자리만',
-    pressed: filters.available,
-    toggle: () => emit('change', { available: !filters.available }),
-  },
-  { label: '19시 이후', pressed: filters.time === 'evening', toggle: () => toggleTime('evening') },
-  {
-    label: '6시 이전',
-    pressed: filters.time === 'earlyMorning',
-    toggle: () => toggleTime('earlyMorning'),
-  },
-  {
-    label: '2km 이내',
-    pressed: filters.nearby,
-    toggle: () => emit('change', { nearby: !filters.nearby }),
-  },
-])
+const toggles = computed<{ label: string; icon: IconName; pressed: boolean; toggle: () => void }[]>(
+  () => [
+    {
+      label: '빈자리만',
+      icon: 'check',
+      pressed: filters.available,
+      toggle: () => emit('change', { available: !filters.available }),
+    },
+    {
+      label: '새벽 6시 전',
+      icon: 'sunrise',
+      pressed: filters.time === 'earlyMorning',
+      toggle: () => toggleTime('earlyMorning'),
+    },
+    {
+      label: '저녁 7시 후',
+      icon: 'moon',
+      pressed: filters.time === 'evening',
+      toggle: () => toggleTime('evening'),
+    },
+    {
+      label: '2km 이내',
+      icon: 'map-pin',
+      pressed: filters.nearby,
+      toggle: () => emit('change', { nearby: !filters.nearby }),
+    },
+  ],
+)
 </script>
 
 <template>
@@ -85,7 +96,11 @@ const toggles = computed(() => [
           class="chip-target flex h-[44px] cursor-pointer items-center"
           @click="item.toggle"
         >
-          <span class="chip type-body-s-strong" :class="{ 'chip-selected': item.pressed }">
+          <span
+            class="chip toggle-chip type-body-s-strong gap-(--fp-space-4)"
+            :class="{ 'chip-selected': item.pressed }"
+          >
+            <AppIcon class="toggle-icon" :name="item.icon" :size="16" />
             {{ item.label }}
           </span>
         </button>
@@ -116,6 +131,19 @@ const toggles = computed(() => [
 .date-chip:has(select:focus-visible) .chip {
   outline: 2px solid var(--fp-border-brand);
   outline-offset: 2px;
+}
+
+/* 고르지 않은 조건 칩도 눈에 띄게 진한 글자와 브랜드 색 아이콘을 쓴다 */
+.toggle-chip {
+  color: var(--fp-text-primary);
+}
+
+.toggle-icon {
+  color: var(--fp-brand-primary);
+}
+
+.chip-selected .toggle-icon {
+  color: inherit;
 }
 
 .chip-selected {
