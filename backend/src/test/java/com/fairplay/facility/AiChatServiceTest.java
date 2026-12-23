@@ -145,6 +145,20 @@ class AiChatServiceTest {
   }
 
   @Test
+  @DisplayName("이름이 같은 시설뿐이면 되묻지 않고 첫 번째의 규정을 확인한다")
+  void sameNameFacilities() {
+    selects(new ToolSelector.Selection.Rules("보라매공원", "환불돼요?"));
+    givenFacilities(List.of(summary(20L, "보라매공원"), summary(21L, "보라매공원")));
+    given(ruleService.ask(20L, "환불돼요?"))
+        .willReturn(new RuleAnswerResponse.Unanswered((String) null));
+
+    AiChatResponse response = service.chat(1L, ask("보라매공원 환불", null));
+
+    assertThat(response.facility().facilityId()).isEqualTo(20L);
+    assertThat(response.choices()).isEmpty();
+  }
+
+  @Test
   @DisplayName("좌표가 하나만 오면 400 INVALID_INPUT이고 LLM을 부르지 않는다")
   void rejectsSingleCoordinate() {
     assertThatThrownBy(

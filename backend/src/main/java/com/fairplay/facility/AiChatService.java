@@ -175,11 +175,13 @@ class AiChatService {
         return AiChatResponse.notice(
             "'" + name + "' 시설을 찾지 못했어요. 시설 이름을 다시 알려 주세요", null, List.of());
       }
-      if (candidates.size() > 1) {
+      // 이름이 같은 시설은 이름으로 되물어도 구분할 수 없어 첫 번째를 쓴다
+      List<String> names = candidates.stream().map(FacilitySummaryResponse::name).distinct().toList();
+      if (names.size() > 1) {
         return AiChatResponse.notice(
             "어느 시설인가요?",
             null,
-            candidates.stream().limit(MAX_ITEMS).map(FacilitySummaryResponse::name).toList());
+            names.stream().limit(MAX_ITEMS).toList());
       }
       facility =
           new AiChatResponse.Facility(candidates.get(0).facilityId(), candidates.get(0).name());

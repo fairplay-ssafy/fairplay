@@ -57,15 +57,19 @@ async function open(): Promise<void> {
   facility.value = null
   facilityError.value = null
   draft.value = ''
-  exchanges.value = [...chat.threadOf(auth.user?.userId ?? null, String(id ?? 'home'))]
+  // 저장소 배열을 그대로 쓴다. 기다리는 중에 나갔다 돌아와도 도착한 답이 화면에 반영된다
+  exchanges.value = chat.threadOf(auth.user?.userId ?? null, String(id ?? 'home'))
   today.value = toSeoulDate(Date.now() + getServerTimeOffsetMs())
+  requestLocation()
   if (id === null) {
-    requestLocation()
+    void scrollToLatest()
     return
   }
   try {
     const result = await getFacility(id)
-    if (current === generation) facility.value = result
+    if (current !== generation) return
+    facility.value = result
+    void scrollToLatest()
   } catch (reason) {
     if (current !== generation) return
     facilityError.value = reason instanceof Error ? reason : new Error(String(reason))
@@ -96,17 +100,10 @@ async function ask(text: string): Promise<void> {
 
   const current = generation
   const id = facilityId.value
-  // 화면을 벗어나도 답이 대화에 남도록 저장소의 배열에 직접 넣는다
   const thread = chat.threadOf(auth.user?.userId ?? null, String(id ?? 'home'))
   const history = toHistory(thread)
   const exchangeId = chat.nextId()
-  const sync = () => {
-    if (current !== generation) return false
-    exchanges.value = [...thread]
-    return true
-  }
   thread.push({ id: exchangeId, question: message, response: null })
-  sync()
   void scrollToLatest()
 
   try {
@@ -119,11 +116,11 @@ async function ask(text: string): Promise<void> {
     })
     const index = thread.findIndex((item) => item.id === exchangeId)
     if (index >= 0) thread[index] = { id: exchangeId, question: message, response }
-    if (sync()) void scrollToLatest()
+    if (current === generation) void scrollToLatest()
   } catch (reason) {
     const index = thread.findIndex((item) => item.id === exchangeId)
     if (index >= 0) thread.splice(index, 1)
-    if (!sync()) return
+    if (current !== generation) return
     // 다시 보낼 수 있게 남긴다. 칩을 누른 경우 쓰던 글이 있으면 덮지 않는다
     if (!draft.value.trim()) draft.value = message
     // 401은 로그인 화면으로 이동하므로 토스트를 띄우지 않는다
