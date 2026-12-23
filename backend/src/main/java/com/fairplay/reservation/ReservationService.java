@@ -75,7 +75,12 @@ public class ReservationService {
     this.cancelDeadlineMinutes = cancelDeadlineMinutes;
   }
 
-  /** 슬롯의 자리를 임시로 잡는다. 이 슬롯에 이미 내 활성 예약이 있으면 새로 만들지 않고 그 예약을 돌려준다. */
+  /**
+   * 슬롯의 자리를 임시로 잡는다. 이 슬롯에 이미 내 활성 예약이 있으면 새로 만들지 않고 그 예약을 돌려준다.
+   *
+   * <p>무료 슬롯(price 0)은 결제 없이 바로 CONFIRMED로 만든다 (docs/api-spec.md 5번). 잠금·한도·정원 검사와 자리 차감은 유료와
+   * 같고, 결제 기한(expires_at)이 없으며 payment 행과 이벤트는 만들지 않는다.
+   */
   @Transactional
   public HoldResult hold(Long userId, Long slotId) {
     // 1. 같은 사용자의 요청을 한 줄로 세운다. 스냅샷이 잠금 뒤에 만들어지도록 반드시 첫 쿼리로 둔다.
@@ -109,15 +114,23 @@ public class ReservationService {
       throw new BusinessException(ErrorCode.SLOT_FULL, new SlotFullData(waitingCount));
     }
 
-    // 5. 예약 생성. 결제 기한은 DB가 계산하므로 저장된 행을 다시 읽는다.
-    Long reservationId = heldReservationInserter.insert(userId, slotId);
+    // 5. 예약 생성. 유료는 HELD, 무료는 바로 CONFIRMED. 기한·확정 시각은 DB가 계산하므로 저장된 행을 다시 읽는다.
+    boolean free = amount == 0;
+    Long reservationId =
+        free
+            ? heldReservationInserter.insertConfirmed(userId, slotId)
+            : heldReservationInserter.insert(userId, slotId);
     Reservation reservation = reservationRepository.findById(reservationId).orElseThrow();
 
     // 6. 상태 이력 (생성이라 from은 null)
     statusHistoryRecorder.record(
-        HistoryTargetType.RESERVATION, reservationId, null, ReservationStatus.HELD, null);
+        HistoryTargetType.RESERVATION, reservationId, null, reservation.getStatus(), null);
 
-    log.info("reservation held reservationId={} slotId={}", reservationId, slotId);
+    if (free) {
+      log.info("free reservation confirmed reservationId={} slotId={}", reservationId, slotId);
+    } else {
+      log.info("reservation held reservationId={} slotId={}", reservationId, slotId);
+    }
     return new HoldResult(true, ReservationResponse.of(reservation, amount));
   }
 
@@ -232,9 +245,10 @@ public class ReservationService {
     Long slotId = reservation.getSlotId();
 
     // 3. 배정·대기 등록과 같은 순서로 slot을 예약·결제·대기 행보다 먼저 잠근다. FK라 slot 행은 항상 있다.
-    slotRepository
-        .findByIdForUpdate(slotId)
-        .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+    Slot slot =
+        slotRepository
+            .findByIdForUpdate(slotId)
+            .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
 
     // 4. CONFIRMED이고 마감 전일 때만 CANCELLED로 바꾼다
     if (reservationRepository.cancelIfConfirmedBeforeDeadline(
@@ -247,6 +261,7 @@ public class ReservationService {
     }
 
     // 5. 승인 결제를 모의 환불한다. CONFIRMED인데 승인 결제가 없으면 취소는 진행하고 환불액 0으로 둔다.
+    // 무료 예약은 결제 행이 없는 것이 정상이라 경고하지 않는다. 판정은 잠근 slot의 가격으로 한다.
     Optional<ApprovedPayment> payment = paymentRefunder.findApproved(reservationId);
     if (payment.isPresent()) {
       // 행을 잠근 뒤라 0행이면 프로그래밍 오류다
@@ -254,7 +269,7 @@ public class ReservationService {
         throw new IllegalStateException(
             "approved payment not refunded paymentId=" + payment.get().paymentId());
       }
-    } else {
+    } else if (slot.getPrice() > 0) {
       log.warn(
           "confirmed reservation has no approved payment reservationId={} userId={}",
           reservationId,

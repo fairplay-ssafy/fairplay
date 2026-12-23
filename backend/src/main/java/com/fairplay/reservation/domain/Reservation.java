@@ -16,7 +16,7 @@ import org.hibernate.type.SqlTypes;
 /**
  * 예약. 조회용으로만 쓴다.
  *
- * <p>expires_at을 DB NOW(6)으로 계산해야 해서 생성은 {@code HeldReservationInserter}의 INSERT로 한다. 상태 전이는 {@code
+ * <p>expires_at·confirmed_at을 DB NOW(6)으로 계산해야 해서 생성은 {@code HeldReservationInserter}의 INSERT로 한다. 상태 전이는 {@code
  * ReservationRepository}의 조건부 UPDATE로 한다.
  */
 @Getter
@@ -42,9 +42,10 @@ public class Reservation extends BaseEntity {
   @Column(name = "waitlist_id")
   private Long waitlistId;
 
+  /** HELD의 결제·승계 수락 기한. 무료 일반 예약은 바로 CONFIRMED라 null이다. */
   // DATETIME(6)의 서울 현지 시각을 시간대 변환 없이 읽는다.
   @JdbcTypeCode(SqlTypes.LOCAL_DATE_TIME)
-  @Column(name = "expires_at", nullable = false)
+  @Column(name = "expires_at")
   private LocalDateTime expiresAt;
 
   @JdbcTypeCode(SqlTypes.LOCAL_DATE_TIME)

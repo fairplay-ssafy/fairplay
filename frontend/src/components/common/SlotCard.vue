@@ -10,6 +10,7 @@ import AppButton from './AppButton.vue'
  * 슬롯 목록 카드 (Figma SlotCard). 상태는 서버가 준 state 그대로 그린다.
  * [예약]·[대기 등록]은 이벤트만 알리고, [내 예약 보기]·[내 순번 보기]는 링크다.
  * 지난 슬롯은 할 일이 없어 버튼을 두지 않는다 (Design의 비활성 [마감]과 다름).
+ * 무료 슬롯(price 0)은 결제 없이 바로 확정되므로 [예약] 대신 [예약 확정]이라 쓴다 (Design에는 [예약]만 있음).
  * item: 슬롯 목록 응답의 항목 그대로. loading: 이 카드의 요청이 진행 중이면 버튼을 막는다
  */
 const { item, loading = false } = defineProps<{ item: FacilitySlot; loading?: boolean }>()
@@ -62,7 +63,7 @@ const cardClass = computed(() => {
         :loading="loading"
         @click="emit('reserve', item)"
       >
-        예약
+        {{ item.price === 0 ? '예약 확정' : '예약' }}
       </AppButton>
       <AppButton
         v-else-if="item.state === 'FULL'"
