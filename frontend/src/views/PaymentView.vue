@@ -16,6 +16,7 @@ import NavHeader from '@/components/common/NavHeader.vue'
 import TimerChip from '@/components/common/TimerChip.vue'
 import PaymentExpiredResult from '@/components/payment/PaymentExpiredResult.vue'
 import TestPaymentSheet from '@/components/payment/TestPaymentSheet.vue'
+import MissedOfferResult from '@/components/reservation/MissedOfferResult.vue'
 import { useCountdown } from '@/composables/useCountdown'
 import { POLLING_INTERVAL_MS, usePolling } from '@/composables/usePolling'
 import { useToastStore } from '@/stores/useToastStore'
@@ -24,7 +25,8 @@ import { formatPrice, formatSlotPeriod, toSeoulDate } from '@/utils/format'
 /**
  * 결제 화면 (Figma Design PAY-a). 유료 HELD 예약을 남은 시간과 함께 보여 주고 테스트 결제창(PAY-b)을 연다.
  * 결제에 실패하면 안내와 다시 결제하기(PAY-d)를, 일반 예약이 기한을 넘기면 만료 안내(PAY-e)를 보여 주고,
- * 일반 예약은 확인(PAY-i) 뒤 포기할 수 있다. 그 밖의 HELD가 아닌 예약은 상세로 보낸다.
+ * 일반 예약은 확인(PAY-i) 뒤 포기할 수 있다. 기한이 지나 만료된 승계 예약은 넘어간 자리 화면(NOTI b)을 보여 주고,
+ * 그 밖의 HELD가 아닌 예약은 상세로 보낸다.
  * 무료 HELD(승계 수락)는 결제 UI 없이 예약 정보만 보여 준다 (수락은 다른 이슈)
  */
 
@@ -46,6 +48,13 @@ const reservation = computed(() =>
 )
 
 const isHeld = computed(() => reservation.value?.status === 'HELD')
+/** 승계받은 자리를 기한 안에 잡지 못해 만료된 예약 */
+const missedOffer = computed(() => {
+  const detail = reservation.value
+  const isMissed =
+    detail?.type === 'SUCCESSION' && detail.status === 'EXPIRED' && detail.closeReason === 'TIMEOUT'
+  return isMissed ? detail : null
+})
 /** 결제할 금액. 무료(0원)면 결제 UI를 그리지 않는다 */
 const amount = computed(() => reservation.value?.slot.price ?? 0)
 const isPayable = computed(() => isHeld.value && amount.value > 0)
@@ -58,7 +67,7 @@ const canAbandon = computed(() => isPayable.value && reservation.value?.type ===
 
 /** 결제 중 받은 409 PAYMENT_EXPIRED(일반)의 서버 message. 조회가 EXPIRED를 돌려주기 전에도 만료 안내를 그린다 */
 const expiredMessage = ref<string | null>(null)
-/** 기한을 넘겨 자리를 잃은 일반 예약 (PAY-e). 승계 예약은 지금처럼 상세로 보낸다 (#55) */
+/** 기한을 넘겨 자리를 잃은 일반 예약 (PAY-e). 승계 예약의 기한 만료는 넘어간 자리 화면(missedOffer, #77) */
 const expiredReservation = computed(() => {
   const detail = reservation.value
   if (detail?.type !== 'NORMAL') return null
@@ -112,9 +121,16 @@ watch(reservationId, () => {
   void refresh()
 })
 
-// 결제할 수 없는 상태(확정·취소·만료)면 결제 화면 대신 예약 상세를 보여 준다. 일반 예약의 기한 만료는 이 화면에서 알린다
+// 결제할 수 없는 상태(확정·취소·만료)면 결제 화면 대신 예약 상세를 보여 준다.
+// 일반 예약의 기한 만료와 넘어간 자리(승계 만료)는 이 화면에서 알린다
 watch(reservation, (detail) => {
-  if (detail && detail.status !== 'HELD' && !expiredReservation.value && !isAbandoned.value) {
+  if (
+    detail &&
+    detail.status !== 'HELD' &&
+    !expiredReservation.value &&
+    !missedOffer.value &&
+    !isAbandoned.value
+  ) {
     void router.replace({
       name: 'reservation-detail',
       params: { reservationId: detail.reservationId },
@@ -229,7 +245,10 @@ async function abandon(): Promise<void> {
 </script>
 
 <template>
-  <NavHeader title="결제" fallback="/reservations" />
+  <NavHeader
+    :title="missedOffer ? '알림' : '결제'"
+    :fallback="missedOffer ? '/notifications' : '/reservations'"
+  />
 
   <main
     v-if="!reservation && error"
@@ -240,6 +259,7 @@ async function abandon(): Promise<void> {
     </p>
   </main>
 
+  <MissedOfferResult v-else-if="missedOffer" :reservation="missedOffer" />
   <PaymentExpiredResult
     v-else-if="expiredReservation"
     :reservation="expiredReservation"

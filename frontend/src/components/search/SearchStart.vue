@@ -10,7 +10,6 @@ const { terms, add, clear } = useRecentSearches()
 const shortcuts: { label: string; query: LocationQueryRaw }[] = [
   { label: '내 위치 주변 시설 보기', query: { sort: 'distance' } },
   { label: '지금 빈자리 있는 곳만 보기', query: { sort: 'distance', available: 'true' } },
-  // 즐겨찾기 결과는 #43에서 처리한다
   { label: '즐겨찾는 시설', query: { favorite: 'true' } },
 ]
 
