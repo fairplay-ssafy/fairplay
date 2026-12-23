@@ -71,6 +71,11 @@ export interface MeResponse {
   isDemo: boolean
 }
 
+/** PATCH /api/me 요청 (docs/api-spec.md 3번). 바꿀 수 있는 값은 알림 수신 동의 하나. 응답은 MeResponse */
+export interface MeUpdateRequest {
+  notifyOptIn: boolean
+}
+
 /** POST /api/auth/signup 요청 (docs/api-spec.md 3번) */
 export interface SignupRequest {
   email: string
