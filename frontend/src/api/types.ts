@@ -258,6 +258,23 @@ export interface PaymentResponse {
   expiresAt?: string
 }
 
+/**
+ * GET /api/payments/{paymentId} 200 (docs/api-spec.md 5번). PAY-c가 결과를 기다릴 때 2초마다 조회한다.
+ * respondedAt·refundedAt·refundReason은 아직 없으면 null이다 (refundReason: 늦은 승인 자동 환불이면 LATE_APPROVAL)
+ */
+export interface PaymentDetailResponse {
+  paymentId: number
+  reservationId: number
+  scenario: PaymentScenario
+  status: PaymentStatus
+  amount: number
+  requestedAt: string
+  respondedAt: string | null
+  refundedAt: string | null
+  refundReason: string | null
+  reservationStatus: ReservationStatus
+}
+
 /** 결제 409 PAYMENT_EXPIRED의 data. SUCCESSION이면 승계 문구 (PAY-e / PAY-h) */
 export interface PaymentExpiredData {
   type: ReservationType
