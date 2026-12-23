@@ -14,6 +14,7 @@ import {
 import EmptyState from '@/components/common/EmptyState.vue'
 import NavHeader from '@/components/common/NavHeader.vue'
 import SlotCard from '@/components/common/SlotCard.vue'
+import AiAskCard from '@/components/facility/AiAskCard.vue'
 import FacilityInfoPanel from '@/components/facility/FacilityInfoPanel.vue'
 import FavoriteButton from '@/components/facility/FavoriteButton.vue'
 import SlotFullSheet from '@/components/facility/SlotFullSheet.vue'
@@ -460,6 +461,8 @@ const todaySummary = computed(() => {
       :aria-labelledby="`facility-tab-${tab}`"
       class="flex flex-1 flex-col"
     >
+      <AiAskCard :facility-id="facilityId" />
+
       <template v-if="tab === 'slots'">
         <!-- 한 줄 가로 스크롤. 누르는 영역은 44px, 보이는 칩은 36px -->
         <nav
@@ -551,20 +554,6 @@ const todaySummary = computed(() => {
             />
           </li>
         </ul>
-
-        <div class="px-(--fp-space-20) pb-(--fp-space-20)">
-          <RouterLink
-            :to="{ name: 'facility-rules', params: { facilityId } }"
-            class="focus-ring type-body-s flex min-h-[44px] items-center justify-center rounded-(--fp-radius-md) border border-(--fp-border-default) bg-(--fp-bg-default) px-(--fp-space-16) py-(--fp-space-12) text-center break-keep text-(--fp-text-secondary)"
-          >
-            <span>
-              취소·환불 규정이 궁금하세요?
-              <span class="type-body-s-strong whitespace-nowrap text-(--fp-text-brand)">
-                물어보기 <span aria-hidden="true">›</span>
-              </span>
-            </span>
-          </RouterLink>
-        </div>
       </template>
 
       <FacilityInfoPanel v-else-if="tab === 'info'" :facility="facility" />
