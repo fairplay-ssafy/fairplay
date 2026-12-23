@@ -307,6 +307,7 @@ public class FacilityService {
         Math.round(row.distanceMeters() / 100) / 10.0, // km, 소수 1자리
         row.availableSlotCount(),
         row.waitingCount(),
-        row.favorite());
+        row.favorite(),
+        row.imagePath());
   }
 }

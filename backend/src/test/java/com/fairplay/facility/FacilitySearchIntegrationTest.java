@@ -2,6 +2,7 @@ package com.fairplay.facility;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -133,6 +134,25 @@ class FacilitySearchIntegrationTest {
     assertThat(item.sports()).containsExactly("풋살장", "테니스장");
     assertThat(item.lat()).isEqualTo(37.5521);
     assertThat(item.lng()).isEqualTo(127.0321);
+  }
+
+  @Test
+  @DisplayName("imageUrl은 사진이 있으면 상세 응답의 imageUrl과 같은 값이고, 없으면 null이다")
+  void givesSameImageUrlAsDetail() {
+    Long withImage = insertFacility("사진 있는 시설", "중구");
+    insertSpace(withImage, 1, "테니스장");
+    jdbcTemplate.update(
+        "UPDATE facility SET image_path = ? WHERE id = ?", "/images/facility/demo.jpg", withImage);
+    Long withoutImage = insertFacility("사진 없는 시설", "중구");
+    insertSpace(withoutImage, 1, "테니스장");
+
+    FacilityListResponse response = search(request());
+
+    assertThat(response.items())
+        .extracting(FacilitySummaryResponse::facilityId, FacilitySummaryResponse::imageUrl)
+        .containsExactly(tuple(withImage, "/images/facility/demo.jpg"), tuple(withoutImage, null));
+    assertThat(response.items().get(0).imageUrl())
+        .isEqualTo(facilityService.getFacility(null, withImage).imageUrl());
   }
 
   @Test
@@ -348,7 +368,7 @@ class FacilitySearchIntegrationTest {
   }
 
   @Test
-  @DisplayName("로그인 없이 GET /api/facilities를 부르면 200과 명세의 필드 10개를 준다")
+  @DisplayName("로그인 없이 GET /api/facilities를 부르면 200과 명세의 필드 11개를 준다")
   void allowsAnonymousRequest() throws Exception {
     Long facilityId = insertFacility("응봉공원 테니스장", "성동구");
     insertSpace(facilityId, 1, "테니스장");
@@ -359,7 +379,7 @@ class FacilitySearchIntegrationTest {
         .andExpect(jsonPath("$.code").value("OK"))
         .andExpect(jsonPath("$.data.count").value(1))
         .andExpect(jsonPath("$.data.items.length()").value(1))
-        .andExpect(jsonPath("$.data.items[0].length()").value(10))
+        .andExpect(jsonPath("$.data.items[0].length()").value(11))
         .andExpect(jsonPath("$.data.items[0].facilityId").value(facilityId))
         .andExpect(jsonPath("$.data.items[0].sports[0]").value("테니스장"))
         .andExpect(jsonPath("$.data.items[0].lat").value(37.5521))

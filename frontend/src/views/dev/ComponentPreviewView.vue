@@ -113,13 +113,14 @@ const sampleError = new ApiError(
   null,
 )
 
-// 빈자리 있음 / 마감·대기 / 둘 다 0 / 긴 이름·여러 종목
-const facilityBase = { lat: 37.5, lng: 127.03, distanceKm: 1.2, favorite: false }
+// 빈자리 있음 / 마감·대기 / 둘 다 0 / 긴 이름·여러 종목. 사진은 있음 / 로드 실패 / 나머지는 없음
+const facilityBase = { lat: 37.5, lng: 127.03, distanceKm: 1.2, favorite: false, imageUrl: null }
 const facilitySamples: FacilitySummary[] = [
   {
     ...facilityBase,
     facilityId: 1,
     name: '구립 역삼 풋살장',
+    imageUrl: '/images/facility/S210401100008601453.jpg',
     areaName: '강남구',
     sports: ['풋살장'],
     availableSlotCount: 1,
@@ -129,6 +130,7 @@ const facilitySamples: FacilitySummary[] = [
     ...facilityBase,
     facilityId: 2,
     name: '구립 삼성 체육공원',
+    imageUrl: '/images/facility/missing.jpg',
     areaName: '강남구',
     sports: ['풋살장'],
     availableSlotCount: 0,

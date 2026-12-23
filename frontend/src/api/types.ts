@@ -364,6 +364,8 @@ export interface FacilitySummary {
   /** 고른 날짜 슬롯들의 활성 대기 합 */
   waitingCount: number
   favorite: boolean
+  /** 대표 사진 경로. 없으면 null */
+  imageUrl: string | null
 }
 
 /** GET /api/facilities 200. count는 items 수다 */

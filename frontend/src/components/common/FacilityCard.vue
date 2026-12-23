@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { RouterLink, type RouteLocationRaw } from 'vue-router'
 
 import type { FacilitySummary } from '@/api/types'
@@ -25,6 +25,9 @@ const toneClass: Record<FacilityAvailabilityTone, string> = {
   none: 'text-(--fp-text-secondary)',
 }
 
+// 핀 선택 카드는 인스턴스가 재사용되므로, 실패 여부가 아니라 실패한 URL을 기억한다
+const brokenImageUrl = ref<string | null>(null)
+
 const availability = computed(() => facilityAvailability(item, otherDate))
 const meta = computed(() =>
   [item.areaName, item.sports.join(', '), hideDistance ? '' : formatDistance(item.distanceKm)]
@@ -38,8 +41,18 @@ const meta = computed(() =>
     :to="to"
     class="flex items-center gap-(--fp-space-12) rounded-(--fp-radius-lg) border border-(--fp-border-default) bg-(--fp-bg-default) py-(--fp-space-12) pr-(--fp-space-16) pl-(--fp-space-12) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--fp-border-brand)"
   >
-    <!-- 사진 자리. 시설 사진은 상세(#38)에서 보여 준다 -->
+    <!-- :key로 img를 새로 만들어, 핀을 바꿨을 때 이전 시설 사진이 남지 않게 한다 -->
+    <img
+      v-if="item.imageUrl && item.imageUrl !== brokenImageUrl"
+      :key="item.imageUrl"
+      :src="item.imageUrl"
+      alt=""
+      loading="lazy"
+      class="size-[64px] shrink-0 rounded-(--fp-radius-md) bg-(--fp-bg-muted) object-cover"
+      @error="brokenImageUrl = ($event.target as HTMLImageElement).getAttribute('src')"
+    />
     <div
+      v-else
       class="size-[64px] shrink-0 rounded-(--fp-radius-md) bg-(--fp-bg-muted)"
       aria-hidden="true"
     />
