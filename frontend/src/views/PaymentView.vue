@@ -88,7 +88,7 @@ const { remainingMs, label: remainingLabel } = useCountdown(expiresAt, {
 })
 
 // 무료 승계 수락. 성공하면 확정 상세로 replace하고, 409·403·404는 토스트 뒤 다시 조회한다
-const { confirm, isConfirming } = useSuccessionConfirm(refresh)
+const { confirm, isConfirming } = useSuccessionConfirm(refresh, { navigation: 'replace' })
 
 const isSheetOpen = ref(false)
 const isPaying = ref(false)
@@ -291,7 +291,12 @@ async function abandon(): Promise<void> {
         class="flex flex-col items-center rounded-(--fp-radius-lg) border border-(--fp-border-default) bg-(--fp-bg-default) px-(--fp-space-20) py-(--fp-space-20) text-center break-keep"
         aria-label="남은 시간"
       >
-        <TimerChip :remaining-ms="remainingMs" />
+        <!-- 무료 승계는 결제가 아니라 수락이라 "결제 대기" 앞말을 빼고 만료 문구를 바꾼다 -->
+        <TimerChip
+          :remaining-ms="remainingMs"
+          :compact="isFreeSucceeding"
+          :expired-label="isFreeSucceeding ? '수락 기한 지남' : undefined"
+        />
         <!-- 칩이 같은 시간을 읽어 주므로 큰 숫자는 스크린리더에서 뺀다.
              type-*의 font가 tabular-nums를 초기화하므로 숫자는 안쪽 요소로 감싼다 -->
         <p class="type-display-timer mt-(--fp-space-8) text-(--fp-text-primary)" aria-hidden="true">
