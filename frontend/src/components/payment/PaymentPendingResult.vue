@@ -41,7 +41,8 @@ onMounted(async () => {
         <p class="type-display-timer mt-(--fp-space-8) text-(--fp-text-primary)" aria-hidden="true">
           <span class="tabular-nums">{{ remainingLabel }}</span>
         </p>
-        <p class="type-caption mt-(--fp-space-8) text-(--fp-text-secondary)">
+        <!-- 기한이 지나면 결과가 와도 확정되지 않고 환불되므로(api-spec 5번) 이 안내는 기한 안에만 보여 준다 -->
+        <p v-if="remainingMs > 0" class="type-caption mt-(--fp-space-8) text-(--fp-text-secondary)">
           기한 안에 결과가 오면 확정돼요
         </p>
       </section>
@@ -50,7 +51,7 @@ onMounted(async () => {
         <p
           ref="banner"
           tabindex="-1"
-          class="type-body-s-strong rounded-(--fp-radius-lg) bg-(--fp-brand-subtle) px-(--fp-space-16) py-(--fp-space-16) break-keep text-(--fp-text-brand) outline-none"
+          class="type-body-s-strong rounded-(--fp-radius-lg) bg-(--fp-brand-subtle) px-(--fp-space-16) py-(--fp-space-20) break-keep text-(--fp-text-brand) outline-none"
         >
           결제 결과를 기다리고 있어요
         </p>

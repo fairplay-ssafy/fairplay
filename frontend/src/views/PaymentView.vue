@@ -72,10 +72,15 @@ const awaitingPaymentId = computed(() => {
   if (!detail || payment?.status !== 'PENDING') return null
   return detail.status === 'HELD' || detail.status === 'EXPIRED' ? payment.paymentId : null
 })
-/** 기한이 지난 뒤 승인이 와 자동 환불된 예약 (PAY-f). 일반·승계 모두 넘어간 자리·만료 안내보다 먼저 보여 준다 */
+/**
+ * 기한이 지난 뒤 승인이 와 자동 환불된 예약 (PAY-f). 일반·승계 모두 넘어간 자리·만료 안내보다 먼저 보여 준다.
+ * 만료 Scheduler(5초)보다 지연 결제 처리가 먼저 돌면 잠깐 HELD + REFUNDED가 되는데, HELD에서 REFUNDED가 되는 길도
+ * 늦은 승인 환불뿐이라 같은 화면으로 본다(취소 환불은 CANCELLED)
+ */
 const lateRefund = computed(() => {
   const detail = reservation.value
-  return detail?.status === 'EXPIRED' && detail.latestPayment?.status === 'REFUNDED' ? detail : null
+  const isRefundable = detail?.status === 'EXPIRED' || detail?.status === 'HELD'
+  return isRefundable && detail?.latestPayment?.status === 'REFUNDED' ? detail : null
 })
 /** PAY-f·PAY-c를 그리는 중. 이때는 아래의 만료 안내·넘어간 자리·결제 UI를 그리지 않는다 */
 const isPaymentResultScreen = computed(

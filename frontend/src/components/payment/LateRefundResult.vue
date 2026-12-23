@@ -39,7 +39,7 @@ onMounted(async () => {
       <p
         ref="banner"
         tabindex="-1"
-        class="type-body-s-strong rounded-(--fp-radius-lg) bg-(--fp-feedback-danger-subtle) px-(--fp-space-16) py-(--fp-space-16) break-keep text-(--fp-text-danger) outline-none"
+        class="type-body-s-strong rounded-(--fp-radius-lg) bg-(--fp-feedback-danger-subtle) px-(--fp-space-16) py-(--fp-space-20) break-keep text-(--fp-text-danger) outline-none"
       >
         기한이 지난 결제를 자동으로 환불했어요
       </p>
