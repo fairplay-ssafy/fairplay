@@ -2,11 +2,12 @@
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
-import { createPayment } from '@/api/payment'
+import { createPayment, getPayment } from '@/api/payment'
 import { abandonReservation, getMyReservation } from '@/api/reservation'
 import {
   ApiError,
   type ErrorCode,
+  type PaymentDetailResponse,
   type PaymentExpiredData,
   type PaymentScenario,
 } from '@/api/types'
@@ -14,11 +15,17 @@ import AppButton from '@/components/common/AppButton.vue'
 import ConfirmModal from '@/components/common/ConfirmModal.vue'
 import NavHeader from '@/components/common/NavHeader.vue'
 import TimerChip from '@/components/common/TimerChip.vue'
+import LateRefundResult from '@/components/payment/LateRefundResult.vue'
 import PaymentExpiredResult from '@/components/payment/PaymentExpiredResult.vue'
+import PaymentPendingResult from '@/components/payment/PaymentPendingResult.vue'
 import TestPaymentSheet from '@/components/payment/TestPaymentSheet.vue'
 import MissedOfferResult from '@/components/reservation/MissedOfferResult.vue'
 import { useCountdown } from '@/composables/useCountdown'
-import { POLLING_INTERVAL_MS, usePolling } from '@/composables/usePolling'
+import {
+  PAYMENT_POLLING_INTERVAL_MS,
+  POLLING_INTERVAL_MS,
+  usePolling,
+} from '@/composables/usePolling'
 import { useSuccessionConfirm } from '@/composables/useSuccessionConfirm'
 import { useWaitlistRegistration } from '@/composables/useWaitlistRegistration'
 import { useToastStore } from '@/stores/useToastStore'
@@ -32,6 +39,9 @@ import { formatPrice, formatSlotPeriod, toSeoulDate } from '@/utils/format'
  * 처음부터 만료 상태로 들어온 승계 예약은 넘어간 자리 화면(NOTI b)을 보여 주고,
  * 그 밖의 HELD가 아닌 예약은 상세로 보낸다.
  * 무료 승계 HELD는 결제 UI 없이 남은 수락 시간과 [예약 확정]을 보여 주고, 수락하면 확정 상세로 간다 (#178)
+ * 결과를 기다리는 결제(PENDING)가 있으면 응답 지연 안내(PAY-c)를 보여 주며 2초마다 결제 상태를 조회하고,
+ * 승인되면 확정 상세로, 기한이 지난 뒤 승인돼 자동 환불되면 환불 안내(PAY-f)로 바꾼다 (#54).
+ * 화면 우선순위: 조회 오류 → PAY-f → PAY-c → NOTI b → PAY-e/h → HELD(PAY-a/d/g, 무료 승계)
  */
 
 const route = useRoute()
@@ -53,13 +63,39 @@ const reservation = computed(() =>
 
 const isHeld = computed(() => reservation.value?.status === 'HELD')
 /**
+ * 결과를 기다리는 결제의 번호 (PAY-c). 예약이 HELD이거나, 기한이 지나 EXPIRED가 됐어도 결제가 PENDING이면
+ * 늦은 승인이 환불로 끝날 때까지 기다린다 (#54 계획 5번)
+ */
+const awaitingPaymentId = computed(() => {
+  const detail = reservation.value
+  const payment = detail?.latestPayment
+  if (!detail || payment?.status !== 'PENDING') return null
+  return detail.status === 'HELD' || detail.status === 'EXPIRED' ? payment.paymentId : null
+})
+/**
+ * 기한이 지난 뒤 승인이 와 자동 환불된 예약 (PAY-f). 일반·승계 모두 넘어간 자리·만료 안내보다 먼저 보여 준다.
+ * 만료 Scheduler(5초)보다 지연 결제 처리가 먼저 돌면 잠깐 HELD + REFUNDED가 되는데, HELD에서 REFUNDED가 되는 길도
+ * 늦은 승인 환불뿐이라 같은 화면으로 본다(취소 환불은 CANCELLED)
+ */
+const lateRefund = computed(() => {
+  const detail = reservation.value
+  const isRefundable = detail?.status === 'EXPIRED' || detail?.status === 'HELD'
+  return isRefundable && detail?.latestPayment?.status === 'REFUNDED' ? detail : null
+})
+/** PAY-f·PAY-c를 그리는 중. 이때는 아래의 만료 안내·넘어간 자리·결제 UI를 그리지 않는다 */
+const isPaymentResultScreen = computed(
+  () => lateRefund.value !== null || awaitingPaymentId.value !== null,
+)
+/**
  * 이 화면에서 지금 예약의 HELD를 본 적이 있다. 결제 기한을 지켜보다 만료된 승계 예약(PAY-h)과
  * 처음부터 만료로 들어온 승계 예약(NOTI b)을 가른다. 예약 번호가 바뀌면 지운다
  */
 const sawHeld = ref(false)
 /** 결제할 금액. 무료(0원)면 결제 UI를 그리지 않는다 */
 const amount = computed(() => reservation.value?.slot.price ?? 0)
-const isPayable = computed(() => isHeld.value && amount.value > 0)
+const isPayable = computed(
+  () => isHeld.value && amount.value > 0 && awaitingPaymentId.value === null,
+)
 /** 무료 승계 HELD. 결제 대신 기한 안에 수락만 한다 (docs/api-spec.md 5번 confirm) */
 const isFreeSucceeding = computed(
   () => isHeld.value && amount.value === 0 && reservation.value?.type === 'SUCCESSION',
@@ -82,7 +118,7 @@ const expiredMessage = ref<string | null>(null)
  */
 const expiredReservation = computed(() => {
   const detail = reservation.value
-  if (!detail) return null
+  if (!detail || isPaymentResultScreen.value) return null
   const isTimedOut = detail.status === 'EXPIRED' && detail.closeReason === 'TIMEOUT'
   const isExpiredWhilePaying = detail.status === 'HELD' && expiredMessage.value !== null
   if (detail.type === 'NORMAL') return isTimedOut || isExpiredWhilePaying ? detail : null
@@ -99,13 +135,44 @@ const missedOffer = computed(() => {
   const detail = reservation.value
   const isMissed =
     detail?.type === 'SUCCESSION' && detail.status === 'EXPIRED' && detail.closeReason === 'TIMEOUT'
-  return isMissed && !expiredReservation.value ? detail : null
+  return isMissed && !expiredReservation.value && !isPaymentResultScreen.value ? detail : null
 })
 
 // HELD일 때만 기한을 넘긴다. 0초가 되면 서버 상태를 다시 조회하고, 만료 판단은 응답을 따른다
 const expiresAt = computed(() => (isHeld.value ? (reservation.value?.expiresAt ?? null) : null))
 const { remainingMs, label: remainingLabel } = useCountdown(expiresAt, {
   onExpire: () => void refresh(),
+})
+
+/** 결과를 확인한(PENDING이 끝난) 결제. 예약을 다시 조회하는 사이 2초 조회를 멈춘다 */
+const settledPaymentId = ref<number | null>(null)
+
+/** 기다리는 결제가 없으면 null. enabled가 막으므로 실제로는 부르지 않는다 */
+function fetchAwaitingPayment(): Promise<PaymentDetailResponse | null> {
+  const paymentId = awaitingPaymentId.value
+  return paymentId === null ? Promise.resolve(null) : getPayment(paymentId)
+}
+
+// PAY-c의 결과 확인 (docs/api-spec.md 5번 GET /api/payments/{paymentId}). 예약 조회와 별개로 2초마다 돌린다.
+// 실패해도 토스트 없이 다음 주기에 다시 조회한다 (frontend/AGENTS.md)
+const { data: awaitingPayment } = usePolling(fetchAwaitingPayment, PAYMENT_POLLING_INTERVAL_MS, {
+  enabled: () =>
+    awaitingPaymentId.value !== null && awaitingPaymentId.value !== settledPaymentId.value,
+})
+
+// PENDING이 끝나면 멈추고 결과 화면으로: 승인 → 확정 상세, 그 밖(환불 등) → 예약을 다시 조회해 PAY-f 등으로
+watch(awaitingPayment, (payment) => {
+  if (!payment || payment.status === 'PENDING') return
+  if (payment.paymentId !== awaitingPaymentId.value) return
+  settledPaymentId.value = payment.paymentId
+  if (payment.status === 'APPROVED') {
+    void router.replace({
+      name: 'reservation-detail',
+      params: { reservationId: payment.reservationId },
+    })
+    return
+  }
+  void refresh()
 })
 
 // 무료 승계 수락. 성공하면 확정 상세로 replace하고, 409·403·404는 토스트 뒤 다시 조회한다
@@ -158,6 +225,7 @@ watch(reservationId, () => {
   isAbandonConfirmOpen.value = false
   isAbandoned.value = false
   sawHeld.value = false
+  settledPaymentId.value = null
   void refresh()
 })
 
@@ -170,6 +238,7 @@ watch(reservation, (detail) => {
     detail.status !== 'HELD' &&
     !expiredReservation.value &&
     !missedOffer.value &&
+    !isPaymentResultScreen.value &&
     !isAbandoned.value
   ) {
     void router.replace({
@@ -200,7 +269,7 @@ async function pay(scenario: PaymentScenario): Promise<void> {
       void router.replace({ name: 'reservation-detail', params: { reservationId: id } })
       return
     }
-    // FAILED·PENDING: 자리는 그대로다. 다시 조회한 latestPayment로 실패 안내(PAY-d)를 그린다. 응답 대기 화면은 #54
+    // FAILED·PENDING: 자리는 그대로다. 다시 조회한 latestPayment로 실패 안내(PAY-d)나 응답 지연 안내(PAY-c)를 그린다
     void refresh()
   } catch (reason) {
     if (request !== latestPayment) return
@@ -288,10 +357,17 @@ async function abandon(): Promise<void> {
 </script>
 
 <template>
+  <!-- PAY-c는 내 예약, PAY-f는 알림(REFUNDED 알림에서 들어온다)으로 돌아간다 (Figma Design 뒤로 가기 연결) -->
   <NavHeader
     :title="missedOffer ? '알림' : isFreeSucceeding ? '예약 확정' : '결제'"
     :fallback="
-      missedOffer ? '/notifications' : isSuccessionPayment ? '/waitlists' : '/reservations'
+      lateRefund || missedOffer
+        ? '/notifications'
+        : awaitingPaymentId !== null
+          ? '/reservations'
+          : isSuccessionPayment
+            ? '/waitlists'
+            : '/reservations'
     "
   />
 
@@ -304,6 +380,13 @@ async function abandon(): Promise<void> {
     </p>
   </main>
 
+  <LateRefundResult v-else-if="lateRefund" :reservation="lateRefund" />
+  <PaymentPendingResult
+    v-else-if="reservation && awaitingPaymentId !== null"
+    :reservation="reservation"
+    :remaining-ms="remainingMs"
+    :remaining-label="remainingLabel"
+  />
   <MissedOfferResult v-else-if="missedOffer" :reservation="missedOffer" />
   <PaymentExpiredResult
     v-else-if="expiredReservation"

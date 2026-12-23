@@ -36,7 +36,7 @@
 | 항목 | 값 |
 | --- | --- |
 | 선착순 HOLD 결제 기한 | 10분 (`demo` profile 1분) — `fairplay.hold.minutes` |
-| 승계 HOLD 결제·수락 기한 | 10분. 유료는 결제, 무료는 "예약 확정"으로 수락 |
+| 승계 HOLD 결제·수락 기한 | 10분 (`demo` profile 1분) — `fairplay.succession.hold-minutes`. 유료는 결제, 무료는 "예약 확정"으로 수락 |
 | 1인 한도 | 같은 날 활성 예약(HELD + CONFIRMED) 1건 |
 | 대기 순번 기준 | 등록 시각순 (같으면 waitlist id순) |
 | 1인 동시 대기 | 슬롯당 1건, 전체 3건 |
@@ -46,6 +46,7 @@
 | 무료 일반 예약 기한 | 즉시 확정하며 `expires_at`은 NULL 허용 |
 | 슬롯 정원 | 기본 1 (코트 단위 대관). 동시성 비교용 seed 슬롯만 10 |
 | 만료 Scheduler 주기 | 5초 |
+| 결제 응답 지연 시간 | 30초 (`demo` profile 70초 = 선착순 HOLD 1분 + 10초라 응답 지연이 늦은 결제 자동 환불로 끝남) — `fairplay.payment.delay-seconds` |
 | Outbox Poller 주기 | 1초 |
 | 프론트 polling 주기 | 알림함·대기 순번·홈 카드 10초, 결제 지연 확인 2초 |
 | 비밀번호 규칙 | 8자 이상, 영문+숫자 |
