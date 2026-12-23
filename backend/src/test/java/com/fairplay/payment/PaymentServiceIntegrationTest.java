@@ -361,7 +361,7 @@ class PaymentServiceIntegrationTest {
               assertThat(e.getErrorCode()).isEqualTo(ErrorCode.PAYMENT_EXPIRED);
               assertThat(((PaymentService.ExpiredData) e.getData()).type())
                   .isEqualTo(com.fairplay.reservation.domain.ReservationType.SUCCESSION);
-              assertThat(e.getMessage()).isEqualTo("결제 기한이 지났어요. 자리는 다음 대기자에게 넘어갔어요");
+              assertThat(e.getMessage()).isEqualTo("결제 기한이 지났어요. 자리는 다음 순서로 넘어가요");
             });
     assertThat(
             jdbc.queryForObject(

@@ -36,8 +36,8 @@ public class PaymentService {
 
   public record ExpiredData(ReservationType type) {}
 
-  /** docs/api-spec.md 10번 표: 승계 예약의 PAYMENT_EXPIRED는 자리가 다음 대기자에게 넘어갔다고 알린다 */
-  private static final String SUCCESSION_EXPIRED_MESSAGE = "결제 기한이 지났어요. 자리는 다음 대기자에게 넘어갔어요";
+  /** docs/api-spec.md 10번 표: 승계 예약의 PAYMENT_EXPIRED는 자리가 다음 순서로 넘어간다고 알린다 */
+  private static final String SUCCESSION_EXPIRED_MESSAGE = "결제 기한이 지났어요. 자리는 다음 순서로 넘어가요";
 
   private static BusinessException expired(Reservation reservation) {
     ExpiredData data = new ExpiredData(reservation.getType());

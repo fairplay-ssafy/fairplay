@@ -35,7 +35,7 @@ const notificationSamples = ref<Notification[]>(
   (
     [
       ['OFFERED', '자리가 잡혀 있어요', ' · 10분 안에 결제하세요', false],
-      ['OFFER_EXPIRED', '기한이 지나 다음 대기자에게 넘어갔어요', '', false],
+      ['OFFER_EXPIRED', '결제 기한이 지나 자리가 다음 순서로 넘어가요', '', false],
       ['HANDED_OVER', '다음 대기자에게 넘어갔어요', '', true],
       ['REFUNDED', '결제 기한이 지나 자동으로 환불했어요', ' · 6,000원', true],
     ] as const

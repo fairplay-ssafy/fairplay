@@ -76,7 +76,7 @@ class NotificationRecorderIntegrationTest {
     inTransaction(() -> recorder.recordOfferExpired(reservationId));
 
     assertOnlyNotification(
-        "OFFER_EXPIRED", reservationId, "기한이 지나 다음 대기자에게 넘어갔어요", FACILITY_AND_TIME);
+        "OFFER_EXPIRED", reservationId, "결제 기한이 지나 자리가 다음 순서로 넘어가요", FACILITY_AND_TIME);
   }
 
   @Test
