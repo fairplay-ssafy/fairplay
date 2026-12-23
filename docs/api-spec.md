@@ -170,12 +170,14 @@ CSRF 토큰은 로그인·회원가입 전에 공개 `GET /api/time`으로 발�
       "distanceKm": 1.2,
       "availableSlotCount": 3,
       "waitingCount": 0,
-      "favorite": true
+      "favorite": true,
+      "imageUrl": "/images/facility/12.jpg"
     }
   ]
 }
 ```
 
+- `imageUrl`: 미리 받아 둔 대표 사진의 상대 경로. 상세 응답의 `imageUrl`과 같은 값이고, 사진이 없으면 `null`
 - 카드·핀 표시: `availableSlotCount > 0`이면 "오늘 빈자리 N" / 핀 "빈자리 N", 0이면 "마감 · 대기 N명" / 핀 "대기 N" (`waitingCount` = 그 날짜 슬롯들의 활성 대기 합)
 - 거리: MySQL `ST_Distance_Sphere`. 좌표는 서버에 저장하지 않음
 - 최근 검색어는 브라우저 저장소에만 둠 (API 없음)
