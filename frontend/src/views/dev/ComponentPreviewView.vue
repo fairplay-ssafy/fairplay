@@ -16,6 +16,7 @@ import BottomSheet from '@/components/common/BottomSheet.vue'
 import ConfirmModal from '@/components/common/ConfirmModal.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import FacilityCard from '@/components/common/FacilityCard.vue'
+import FacilityPhoto from '@/components/common/FacilityPhoto.vue'
 import NavHeader from '@/components/common/NavHeader.vue'
 import NotificationItem from '@/components/common/NotificationItem.vue'
 import QueueBadge from '@/components/common/QueueBadge.vue'
@@ -604,6 +605,16 @@ onUnmounted(() => {
         @read="item.read = true"
         @open="item.read = true"
       />
+    </section>
+
+    <section class="preview-section">
+      <h2 class="type-title-s">FacilityPhoto (사진 없음: 종목 그림, 그림 없는 종목은 회색)</h2>
+      <ul class="flex w-full flex-wrap gap-(--fp-space-12)">
+        <li v-for="sport in ['테니스장', '풋살장', '배드민턴장', '수영장', '야구장']" :key="sport">
+          <FacilityPhoto :image-url="null" :sports="[sport]" class="size-[64px]" />
+          <p class="type-caption text-(--fp-text-secondary)">{{ sport }}</p>
+        </li>
+      </ul>
     </section>
 
     <section class="preview-section">
