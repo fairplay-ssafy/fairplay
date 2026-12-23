@@ -177,7 +177,7 @@ async function confirmLogout(): Promise<void> {
           to="/demo"
           class="type-body-s-strong inline-flex min-h-[44px] items-center text-(--fp-text-brand)"
         >
-          시연 계정 목록 열기 ›
+          시연 계정 목록 열기 <span aria-hidden="true">›</span>
         </RouterLink>
       </section>
 
@@ -222,7 +222,7 @@ async function confirmLogout(): Promise<void> {
   width: 44px;
   height: 24px;
   border-radius: var(--fp-radius-full);
-  background: var(--fp-text-tertiary);
+  background: var(--fp-text-secondary);
   transition: background-color 150ms;
 }
 
