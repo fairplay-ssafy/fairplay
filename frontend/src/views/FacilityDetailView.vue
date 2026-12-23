@@ -12,6 +12,7 @@ import {
   type SlotFullData,
 } from '@/api/types'
 import EmptyState from '@/components/common/EmptyState.vue'
+import FacilityPhoto from '@/components/common/FacilityPhoto.vue'
 import NavHeader from '@/components/common/NavHeader.vue'
 import SlotCard from '@/components/common/SlotCard.vue'
 import AiAskCard from '@/components/facility/AiAskCard.vue'
@@ -50,7 +51,6 @@ const facilityId = computed(() => Number(route.params.facilityId))
 
 const facility = shallowRef<FacilityDetailResponse | null>(null)
 const facilityError = shallowRef<Error | null>(null)
-const isPhotoBroken = ref(false)
 let latestFacilityRequest = 0
 
 /** 오늘(서울 날짜). 기기 시계 대신 X-Server-Time 보정값으로 구하고, 응답을 받을 때마다 다시 구한다 */
@@ -64,7 +64,6 @@ async function loadFacility(id: number): Promise<void> {
   const request = ++latestFacilityRequest
   facility.value = null
   facilityError.value = null
-  isPhotoBroken.value = false
   try {
     const result = await getFacility(id)
     if (request !== latestFacilityRequest) return
@@ -402,17 +401,10 @@ const todaySummary = computed(() => {
     <section
       class="flex items-center gap-(--fp-space-12) bg-(--fp-bg-default) px-(--fp-space-20) py-(--fp-space-20)"
     >
-      <img
-        v-if="facility.imageUrl && !isPhotoBroken"
-        :src="facility.imageUrl"
-        alt=""
-        class="size-[56px] shrink-0 rounded-(--fp-radius-md) bg-(--fp-bg-muted) object-cover"
-        @error="isPhotoBroken = true"
-      />
-      <div
-        v-else
-        class="size-[56px] shrink-0 rounded-(--fp-radius-md) bg-(--fp-bg-muted)"
-        aria-hidden="true"
+      <FacilityPhoto
+        :image-url="facility.imageUrl"
+        :sports="facility.spaces.map((space) => space.sport)"
+        class="size-[56px]"
       />
       <div class="min-w-0 flex-1">
         <h2 class="type-body-l-strong wrap-anywhere break-keep text-(--fp-text-primary)">
