@@ -317,4 +317,68 @@ class ReservationControllerTest {
         org.springframework.security.authentication.UsernamePasswordAuthenticationToken
             .authenticated(new com.fairplay.user.LoginUser(USER_ID), null, java.util.List.of()));
   }
+
+  // --- 무료 승계 수락 (#178) ---
+
+  @Test
+  @DisplayName("무료 승계 예약을 수락하면 200과 생성 API와 같은 예약 필드 6개(CONFIRMED·amount 0)를 준다")
+  void confirmReturnsOk() throws Exception {
+    given(reservationService.confirmFreeSuccession(USER_ID, RESERVATION_ID))
+        .willReturn(
+            new ReservationResponse(
+                RESERVATION_ID,
+                "FP-1205-0013",
+                ReservationType.SUCCESSION,
+                ReservationStatus.CONFIRMED,
+                OffsetDateTime.parse("2026-12-05T18:26:30+09:00"),
+                0));
+
+    mockMvc
+        .perform(confirmRequest().with(login()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.code").value("OK"))
+        .andExpect(jsonPath("$.data.length()").value(6))
+        .andExpect(jsonPath("$.data.reservationId").value(9001))
+        .andExpect(jsonPath("$.data.reservationNo").value("FP-1205-0013"))
+        .andExpect(jsonPath("$.data.type").value("SUCCESSION"))
+        .andExpect(jsonPath("$.data.status").value("CONFIRMED"))
+        .andExpect(jsonPath("$.data.expiresAt").value("2026-12-05T18:26:30+09:00"))
+        .andExpect(jsonPath("$.data.amount").value(0));
+  }
+
+  @ParameterizedTest
+  @EnumSource(
+      value = ErrorCode.class,
+      names = {"NOT_FOUND", "FORBIDDEN", "INVALID_STATE"})
+  @DisplayName("수락할 수 없으면 명세의 상태와 코드·문구를 주고 data는 없다")
+  void confirmReturnsError(ErrorCode errorCode) throws Exception {
+    willThrow(new BusinessException(errorCode))
+        .given(reservationService)
+        .confirmFreeSuccession(USER_ID, RESERVATION_ID);
+
+    mockMvc
+        .perform(confirmRequest().with(login()))
+        .andExpect(status().is(errorCode.getStatus().value()))
+        .andExpect(jsonPath("$.code").value(errorCode.name()))
+        .andExpect(jsonPath("$.message").value(errorCode.getMessage()))
+        .andExpect(jsonPath("$.data").doesNotExist());
+  }
+
+  @Test
+  @DisplayName("로그인하지 않고 수락하면 401 UNAUTHORIZED를 주고 수락을 시도하지 않는다")
+  void confirmRejectsWithoutLogin() throws Exception {
+    mockMvc
+        .perform(confirmRequest())
+        .andExpect(status().isUnauthorized())
+        .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+
+    verifyNoInteractions(reservationService);
+  }
+
+  private static MockHttpServletRequestBuilder confirmRequest() {
+    return post("/api/reservations/{reservationId}/confirm", RESERVATION_ID)
+        .with(
+            org.springframework.security.test.web.servlet.request
+                .SecurityMockMvcRequestPostProcessors.csrf());
+  }
 }

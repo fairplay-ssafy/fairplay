@@ -23,6 +23,8 @@ import com.fairplay.reservation.dto.SlotFullData;
 import com.fairplay.slot.SlotRepository;
 import com.fairplay.slot.domain.Slot;
 import com.fairplay.user.UserRepository;
+import com.fairplay.waitlist.WaitlistRepository;
+import com.fairplay.waitlist.domain.WaitlistStatus;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;
@@ -50,6 +52,7 @@ public class ReservationService {
   private final HeldReservationReleaser heldReservationReleaser;
   private final OutboxRecorder outboxRecorder;
   private final StatusHistoryRecorder statusHistoryRecorder;
+  private final WaitlistRepository waitlistRepository;
   private final int cancelDeadlineMinutes;
 
   ReservationService(
@@ -62,6 +65,7 @@ public class ReservationService {
       HeldReservationReleaser heldReservationReleaser,
       OutboxRecorder outboxRecorder,
       StatusHistoryRecorder statusHistoryRecorder,
+      WaitlistRepository waitlistRepository,
       @Value("${fairplay.cancel.deadline-minutes}") int cancelDeadlineMinutes) {
     this.userRepository = userRepository;
     this.slotRepository = slotRepository;
@@ -72,6 +76,7 @@ public class ReservationService {
     this.heldReservationReleaser = heldReservationReleaser;
     this.outboxRecorder = outboxRecorder;
     this.statusHistoryRecorder = statusHistoryRecorder;
+    this.waitlistRepository = waitlistRepository;
     this.cancelDeadlineMinutes = cancelDeadlineMinutes;
   }
 
@@ -300,5 +305,84 @@ public class ReservationService {
         handOver);
     return new CancelReservationResponse(
         reservationId, ReservationStatus.CANCELLED, handOver, refundAmount);
+  }
+
+  /**
+   * 내 무료 승계 HELD 예약을 수락해 확정한다 (docs/api-spec.md 5번 confirm). 예약은 CONFIRMED(confirmed_at NOW(6)), 연결된
+   * 대기는 ASSIGNED가 되고 이력 2행(reason 없음)을 남긴다. payment·outbox·알림은 만들지 않고 정원 카운터도 바꾸지 않는다. 배정 때 이미
+   * 자리를 잡았기 때문이다.
+   *
+   * <p>오류 순서: 없으면 404, 남의 예약이면 상태와 상관없이 403, 일반 예약이거나 유료 슬롯이면 INVALID_STATE. 이미 CONFIRMED면 상태·이력을
+   * 더하지 않고 200으로 같은 예약을 돌려준다. 그 밖에 HELD가 아니거나 기한이 지났거나 대기가 OFFERED가 아니면 INVALID_STATE다.
+   *
+   * <p><b>잠금 순서</b>는 포기·만료·결제·승계 배정과 같은 users → slot → 예약·대기 행이다 (adr/63, adr/64, adr/70). users를
+   * 첫 쿼리로 잠가 같은 사용자의 수락·포기·결제가 차례로 처리되고, 예약 행의 일반 읽기는 그 뒤에 스냅샷을 만든다. 두 번째 수락은
+   * CONFIRMED를 읽어 200이 된다. 상태와 기한은 조건부 UPDATE 한 문장이 최신 커밋 값과 DB NOW(6)으로 판정한다.
+   */
+  @Transactional
+  public ReservationResponse confirmFreeSuccession(Long userId, Long reservationId) {
+    // 1. 같은 사용자의 요청을 한 줄로 세운다. 반드시 첫 쿼리로 둔다.
+    userRepository
+        .findByIdForUpdate(userId)
+        .orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED));
+
+    // 2. 예약 행은 잠그지 않고 읽는다. 소유자가 아니면 상태와 상관없이 403
+    Reservation reservation =
+        reservationRepository
+            .findById(reservationId)
+            .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+    if (!reservation.getUserId().equals(userId)) {
+      throw new BusinessException(ErrorCode.FORBIDDEN);
+    }
+    Long slotId = reservation.getSlotId();
+
+    // 3. 만료·포기·배정과 같은 순서로 slot을 예약·대기 행보다 먼저 잠근다. FK라 slot 행은 항상 있다.
+    Slot slot =
+        slotRepository
+            .findByIdForUpdate(slotId)
+            .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+
+    // 4. 무료 승계 예약만 수락한다. 유료 승계는 결제 API로, 무료 일반 예약은 생성 때 확정된다.
+    if (reservation.getType() != ReservationType.SUCCESSION || slot.getPrice() != 0) {
+      throw new BusinessException(ErrorCode.INVALID_STATE);
+    }
+
+    // 5. 이미 수락했으면 상태·이력을 더하지 않고 같은 예약을 돌려준다
+    if (reservation.getStatus() == ReservationStatus.CONFIRMED) {
+      return ReservationResponse.of(reservation, slot.getPrice());
+    }
+
+    // 6. HELD이고 기한 전일 때만 CONFIRMED로, 대기는 OFFERED일 때만 ASSIGNED로 바꾼다.
+    // 대기 쪽이 0행이면 예외로 예약 확정까지 롤백한다.
+    if (reservationRepository.confirmIfHeld(reservationId) == 0) {
+      throw new BusinessException(ErrorCode.INVALID_STATE);
+    }
+    Long waitlistId = reservation.getWaitlistId();
+    if (waitlistRepository.assignIfOffered(waitlistId, userId) == 0) {
+      throw new BusinessException(ErrorCode.INVALID_STATE);
+    }
+
+    // 7. 상태 이력 2행
+    statusHistoryRecorder.record(
+        HistoryTargetType.RESERVATION,
+        reservationId,
+        ReservationStatus.HELD,
+        ReservationStatus.CONFIRMED,
+        null);
+    statusHistoryRecorder.record(
+        HistoryTargetType.WAITLIST,
+        waitlistId,
+        WaitlistStatus.OFFERED,
+        WaitlistStatus.ASSIGNED,
+        null);
+
+    // 8. confirmed_at은 DB가 정하므로 저장된 행을 다시 읽는다
+    Reservation confirmed = reservationRepository.findById(reservationId).orElseThrow();
+    log.info(
+        "free succession confirmed reservationId={} slotId={} waitlistId={}",
+        reservationId,
+        slotId,
+        waitlistId);
+    return ReservationResponse.of(confirmed, slot.getPrice());
   }
 }
