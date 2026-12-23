@@ -1,5 +1,6 @@
 import { http, unwrap } from './client'
 import type {
+  AbandonReservationResponse,
   ActiveReservationListResponse,
   ApiResponse,
   CancelReservationResponse,
@@ -47,5 +48,15 @@ export function getMyReservation(reservationId: number): Promise<MyReservationDe
 export function cancelReservation(reservationId: number): Promise<CancelReservationResponse> {
   return unwrap(
     http.post<ApiResponse<CancelReservationResponse>>(`/reservations/${reservationId}/cancel`),
+  )
+}
+
+/**
+ * POST /api/reservations/{reservationId}/abandon — 임시 예약 포기 · 배정 포기. HELD일 때만. 본문 없음.
+ * 결과를 기다리는 결제가 있으면 409 PAYMENT_IN_PROGRESS, 이미 확정·만료면 409 INVALID_STATE
+ */
+export function abandonReservation(reservationId: number): Promise<AbandonReservationResponse> {
+  return unwrap(
+    http.post<ApiResponse<AbandonReservationResponse>>(`/reservations/${reservationId}/abandon`),
   )
 }
