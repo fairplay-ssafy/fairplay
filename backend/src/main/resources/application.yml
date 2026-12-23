@@ -96,5 +96,9 @@ fairplay:
     api-key: ${GMS_KEY:} # 셸·IDE 환경 변수로 넣는다. 파일에 적지 않는다
     timeout: 15s # 재시도하지 않는다
     notice-max-chars: 20000 # 안내문은 앞에서부터 이 글자 수까지만 LLM에 보낸다 (docs/api-spec.md)
+  kakao: # AI 대화의 지역 이름 → 좌표 (POST /api/ai/chat). 키가 비어 있으면 지역을 말한 검색만 500 INTERNAL_ERROR다
+    base-url: https://dapi.kakao.com
+    api-key: ${KAKAO_REST_KEY:} # 셸·IDE 환경 변수로 넣는다. 파일에 적지 않는다
+    timeout: 5s # 재시도하지 않는다
   event-log:
     props-max-bytes: 2048 # POST /api/events의 props를 직렬화한 UTF-8 크기 한도. 비로그인 공개 API라 둔다 (adr/78-event-props-size-limit.md)

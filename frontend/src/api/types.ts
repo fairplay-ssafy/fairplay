@@ -475,3 +475,38 @@ export type RuleAnswerResponse =
   | { answered: true; answer: string; sources: RuleSource[] }
   /** 근거를 못 찾은 경우. phone은 전화번호가 없으면 null */
   | { answered: false; answer: null; sources: []; phone: string | null }
+
+/** 직전 대화 한 줄 (POST /api/ai/chat history) */
+export interface AiChatTurn {
+  role: 'user' | 'assistant'
+  /** 500자 이하 */
+  content: string
+}
+
+export interface AiChatRequest {
+  message: string
+  facilityId?: number
+  lat?: number
+  lng?: number
+  history: AiChatTurn[]
+}
+
+export interface AiChatSearch {
+  /** yyyy-MM-dd */
+  date: string
+  place: string | null
+  sport: string | null
+  timeFrom: string | null
+  timeTo: string | null
+}
+
+/** POST /api/ai/chat 200 (docs/api-spec.md 9번). type으로 갈라진다 */
+export type AiChatResponse =
+  | { type: 'FACILITIES'; message: string; search: AiChatSearch; items: FacilitySummary[] }
+  | {
+      type: 'RULE'
+      message: string
+      facility: { facilityId: number; name: string }
+      rule: RuleAnswerResponse
+    }
+  | { type: 'NOTICE'; message: string; search: AiChatSearch | null; choices: string[] }

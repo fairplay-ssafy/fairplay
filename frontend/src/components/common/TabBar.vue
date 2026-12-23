@@ -10,6 +10,7 @@ defineProps<{ active: TabName }>()
 // name은 라우트 이름과 같다
 const tabs: { name: TabName; label: string; icon: IconName }[] = [
   { name: 'home', label: '홈', icon: 'house' },
+  { name: 'ai', label: 'AI 추천', icon: 'sparkles' },
   { name: 'reservations', label: '내 예약', icon: 'calendar' },
   { name: 'waitlists', label: '대기', icon: 'clock' },
   { name: 'notifications', label: '알림', icon: 'bell' },
