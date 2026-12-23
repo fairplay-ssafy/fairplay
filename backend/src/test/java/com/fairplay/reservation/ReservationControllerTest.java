@@ -84,6 +84,33 @@ class ReservationControllerTest {
   }
 
   @Test
+  @DisplayName("무료 즉시 확정이면 201, status CONFIRMED, amount 0이고 expiresAt은 빠지지 않고 null로 온다")
+  void returnsNullExpiresAtForFreeReservation() throws Exception {
+    ReservationResponse free =
+        new ReservationResponse(
+            9001L, "FP-1205-0012", ReservationType.NORMAL, ReservationStatus.CONFIRMED, null, 0);
+    given(reservationService.hold(USER_ID, SLOT_ID)).willReturn(new HoldResult(true, free));
+
+    mockMvc
+        .perform(
+            holdRequest("{\"slotId\": 507}")
+                .with(
+                    org.springframework.security.test.web.servlet.request
+                        .SecurityMockMvcRequestPostProcessors.authentication(
+                        org.springframework.security.authentication
+                            .UsernamePasswordAuthenticationToken.authenticated(
+                            new com.fairplay.user.LoginUser(USER_ID), null, java.util.List.of()))))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.data.length()").value(6))
+        .andExpect(jsonPath("$.data.status").value("CONFIRMED"))
+        .andExpect(jsonPath("$.data.expiresAt").value(org.hamcrest.Matchers.nullValue()))
+        .andExpect(
+            org.springframework.test.web.servlet.result.MockMvcResultMatchers.content()
+                .string(org.hamcrest.Matchers.containsString("\"expiresAt\":null")))
+        .andExpect(jsonPath("$.data.amount").value(0));
+  }
+
+  @Test
   @DisplayName("이미 잡은 예약이면 200과 그 예약을 준다")
   void returnsOkForExistingHold() throws Exception {
     given(reservationService.hold(USER_ID, SLOT_ID)).willReturn(new HoldResult(false, RESERVATION));

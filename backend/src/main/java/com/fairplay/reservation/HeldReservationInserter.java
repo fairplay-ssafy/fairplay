@@ -10,12 +10,13 @@ import org.springframework.jdbc.support.KeyHolder;
 import org.springframework.stereotype.Component;
 
 /**
- * 임시 예약(HELD) 1행을 INSERT한다. 선착순(NORMAL)과 승계(SUCCESSION) 두 가지다.
+ * 예약 1행을 INSERT한다. 선착순 임시 예약(NORMAL, HELD), 승계 임시 예약(SUCCESSION, HELD), 무료 일반 예약(NORMAL,
+ * CONFIRMED) 세 가지다.
  *
  * <p>JPA save가 아니라 JdbcTemplate을 쓰는 이유는 두 가지다.
  *
  * <ul>
- *   <li>결제 기한을 INSERT 문 안에서 DB NOW(6)으로 계산한다.
+ *   <li>결제 기한·확정 시각을 INSERT 문 안에서 DB NOW(6)으로 계산한다.
  *   <li>JPA는 UNIQUE 위반이 나면 트랜잭션을 롤백 전용으로 표시해 같은 트랜잭션에서 다시 시도할 수 없다. JDBC는 실패한 INSERT 문만
  *       취소되므로 새 예약 번호로 이어서 시도할 수 있다.
  * </ul>
@@ -39,6 +40,13 @@ public class HeldReservationInserter {
       INSERT INTO reservation (reservation_no, user_id, slot_id, type, waitlist_id, status, expires_at)
       VALUES (:reservationNo, :userId, :slotId, 'SUCCESSION', :waitlistId, 'HELD',
               TIMESTAMPADD(MINUTE, :holdMinutes, NOW(6)))
+      """;
+
+  // 무료 일반 예약은 결제 기한 없이 바로 확정한다 (docs/schema.sql reservation.expires_at)
+  private static final String INSERT_CONFIRMED_SQL =
+      """
+      INSERT INTO reservation (reservation_no, user_id, slot_id, type, status, expires_at, confirmed_at)
+      VALUES (:reservationNo, :userId, :slotId, 'NORMAL', 'CONFIRMED', NULL, NOW(6))
       """;
 
   private final NamedParameterJdbcTemplate jdbcTemplate;
@@ -67,6 +75,20 @@ public class HeldReservationInserter {
                 .addValue("slotId", slotId)
                 .addValue("holdMinutes", holdMinutes),
         INSERT_SQL);
+  }
+
+  /**
+   * 무료 슬롯의 일반 예약을 결제 없이 바로 CONFIRMED로 만들고 id를 돌려준다. expires_at은 NULL, confirmed_at은 DB NOW(6)이다.
+   * 예약 번호 재시도는 {@link #insert}와 같다 (adr/44-reservation-no-retry.md).
+   */
+  Long insertConfirmed(Long userId, Long slotId) {
+    return insertWithRetry(
+        reservationNo ->
+            new MapSqlParameterSource()
+                .addValue("reservationNo", reservationNo)
+                .addValue("userId", userId)
+                .addValue("slotId", slotId),
+        INSERT_CONFIRMED_SQL);
   }
 
   /**
