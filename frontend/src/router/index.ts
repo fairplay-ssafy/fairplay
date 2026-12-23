@@ -2,9 +2,9 @@ import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
 
 import AppLayout from '@/components/common/AppLayout.vue'
 import AccountView from '@/views/AccountView.vue'
+import AiChatView from '@/views/AiChatView.vue'
 import DemoUserSelectView from '@/views/DemoUserSelectView.vue'
 import FacilityDetailView from '@/views/FacilityDetailView.vue'
-import FacilityRulesView from '@/views/FacilityRulesView.vue'
 import HomeView from '@/views/HomeView.vue'
 import LoginView from '@/views/LoginView.vue'
 import NotificationListView from '@/views/NotificationListView.vue'
@@ -21,7 +21,7 @@ declare module 'vue-router' {
     /** 없으면 로그인 필요. public: 누구나, guest: 로그인하지 않은 사람만 (로그인·회원가입) */
     access?: 'public' | 'guest'
     /** 하단 탭바에서 선택할 탭. 없으면 탭바를 숨긴다 */
-    tab?: 'home' | 'reservations' | 'waitlists' | 'notifications'
+    tab?: 'home' | 'ai' | 'reservations' | 'waitlists' | 'notifications'
   }
 }
 
@@ -72,8 +72,10 @@ const router = createRouter({
         {
           path: 'facilities/:facilityId(\\d+)/rules',
           name: 'facility-rules',
-          component: FacilityRulesView,
+          component: AiChatView,
         },
+        // 로그인 필요 (LLM 호출 비용)
+        { path: 'ai', name: 'ai', component: AiChatView, meta: { tab: 'ai' } },
         // 숫자가 아닌 id는 서버에 보내지 않는다(not-found → 홈). meta.tab이 없어 탭바를 숨긴다
         { path: 'pay/:reservationId(\\d+)', name: 'payment', component: PaymentView },
         {
