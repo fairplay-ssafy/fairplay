@@ -580,7 +580,7 @@ const todaySummary = computed(() => {
 
 .chip-selected {
   border-color: var(--fp-brand-primary);
-  background: var(--fp-brand-primary);
-  color: var(--fp-text-inverse);
+  background: var(--fp-brand-subtle);
+  color: var(--fp-brand-on-subtle);
 }
 </style>
