@@ -14,6 +14,7 @@ import com.fairplay.global.error.ErrorCode;
 import com.fairplay.global.error.InvalidInputData;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
@@ -39,6 +40,9 @@ public class FacilityService {
 
   /** 검색 정렬. MVP는 거리순 하나다 (docs/api-spec.md 4번). */
   private static final String SORT_DISTANCE = "distance";
+
+  /** q의 단어 구분. 전각 공백 등 유니코드 공백도 나눈다. */
+  private static final Pattern WORD_SEPARATOR = Pattern.compile("(?U)\\s+");
 
   private final FacilitySearchReader facilitySearchReader;
   private final FacilityDetailReader facilityDetailReader;
@@ -74,7 +78,9 @@ public class FacilityService {
    * <p>두 문장을 한 읽기 트랜잭션에서 읽어, 요약과 종목 목록이 같은 시점의 값이다. 좌표는 저장하지 않는다.
    *
    * <ul>
-   *   <li>q: 앞뒤 공백을 지우고 비면 조건 없음. 문자열 전체를 부분 일치로 찾는다 (%, _도 글자 그대로)
+   *   <li>q: 앞뒤 공백을 지우고 공백(유니코드 공백 포함)으로 나눈다. 단어가 없으면 조건 없음. 단어마다 시설 이름·자치구·ACTIVE
+   *       공간 종목 중 하나에 부분 일치해야 하고(OR), 시설은 모든 단어를 만족해야 한다(AND). 서울 자치구 약칭 단어는 정식 이름으로
+   *       바꾼다({@link SeoulDistricts#normalize}). %, _, \도 글자 그대로 찾는다
    *   <li>sport: 앞뒤 공백을 지우고 비면 조건 없음. space.sport와 정확히 일치
    *   <li>date: null이면 DB의 오늘
    *   <li>timeFrom·timeTo: 시작 시각이 timeFrom 이상 timeTo 미만인 슬롯만 요약에 센다. 한쪽만 줘도 적용하고, 시설은 거르지
@@ -98,13 +104,12 @@ public class FacilityService {
     String timeFrom = blankToNull(request.timeFrom());
     String timeTo = blankToNull(request.timeTo());
     validateSearch(request, timeFrom, timeTo);
-    String keyword = blankToNull(request.q());
-    String likePattern = keyword == null ? null : "%" + escapeLike(keyword) + "%";
+    List<String> likePatterns = likePatterns(request.q());
     boolean hasLocation = request.lat() != null;
     List<FacilitySearchReader.Row> rows =
         facilitySearchReader.findSummaries(
             new FacilitySearchReader.Condition(
-                likePattern,
+                likePatterns,
                 blankToNull(request.sport()),
                 request.date(),
                 request.available(),
@@ -280,6 +285,21 @@ public class FacilityService {
         myWaitlistId,
         myRank,
         myAhead);
+  }
+
+  /**
+   * q를 단어별 LIKE 패턴(이스케이프하고 %로 감싼 값)으로 바꾼다. 정규화 뒤 같은 단어는 한 번만 넣는다. q가 null이거나 공백뿐이면 빈 목록이다.
+   */
+  static List<String> likePatterns(String q) {
+    if (q == null || q.isBlank()) {
+      return List.of();
+    }
+    return Arrays.stream(WORD_SEPARATOR.split(q.strip()))
+        .filter(word -> !word.isEmpty())
+        .map(SeoulDistricts::normalize)
+        .distinct()
+        .map(word -> "%" + escapeLike(word) + "%")
+        .toList();
   }
 
   /** LIKE의 이스케이프 문자 \와 와일드카드 %, _를 글자 그대로 찾게 바꾼다. \를 먼저 바꿔야 두 번 이스케이프되지 않는다. */

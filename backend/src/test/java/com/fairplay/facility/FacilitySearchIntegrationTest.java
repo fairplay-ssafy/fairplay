@@ -288,6 +288,93 @@ class FacilitySearchIntegrationTest {
   }
 
   @Test
+  @DisplayName("q의 단어마다 이름·자치구·종목 중 하나에 맞아야 하고, 자치구 약칭은 정식 이름으로 찾는다")
+  void matchesEveryWordWithDistrictShortName() {
+    Long gangnamTennis = insertFacility("대치 공원", "강남구");
+    insertSpace(gangnamTennis, 1, "테니스장");
+    Long gangnamFutsal = insertFacility("개포 공원", "강남구");
+    insertSpace(gangnamFutsal, 1, "풋살장");
+    Long seochoTennis = insertFacility("양재 공원", "서초구");
+    insertSpace(seochoTennis, 1, "테니스장");
+
+    assertThat(ids(search(null, "강남구 테니스", null, null))).containsExactly(gangnamTennis);
+    assertThat(ids(search(null, "강남 테니스", null, null))).containsExactly(gangnamTennis);
+    assertThat(ids(search(null, "테니스\u3000강남", null, null))).containsExactly(gangnamTennis);
+    assertThat(ids(search(null, "강남", null, null))).containsExactly(gangnamTennis, gangnamFutsal);
+    assertThat(ids(search(null, "강남 서초", null, null))).isEmpty();
+  }
+
+  @Test
+  @DisplayName("약칭은 독립된 단어일 때만 자치구로 바꾸므로 다른 구의 '강서…' 이름 시설은 '강서'로 나오지 않는다")
+  void shortNameMatchesDistrictOnly() {
+    Long inGangseo = insertFacility("방화 공원", "강서구");
+    insertSpace(inGangseo, 1, "축구장");
+    Long namedGangseo = insertFacility("강서체육센터", "양천구");
+    insertSpace(namedGangseo, 1, "축구장");
+
+    assertThat(ids(search(null, "강서", null, null))).containsExactly(inGangseo);
+    assertThat(ids(search(null, "강서체육센터", null, null))).containsExactly(namedGangseo);
+  }
+
+  @Test
+  @DisplayName("'중' 한 글자는 약칭이 아니라 부분 일치 단어이고, 중구는 '중구'로 찾는다")
+  void singleLetterJungIsNotDistrict() {
+    Long jungGu = insertFacility("남산 공원", "중구");
+    insertSpace(jungGu, 1, "축구장");
+    Long jungnang = insertFacility("면목 공원", "중랑구");
+    insertSpace(jungnang, 1, "축구장");
+    Long namedJung = insertFacility("중앙 공원", "마포구");
+    insertSpace(namedJung, 1, "축구장");
+
+    assertThat(ids(search(null, "중", null, null))).containsExactly(jungGu, jungnang, namedJung);
+    assertThat(ids(search(null, "중구", null, null))).containsExactly(jungGu);
+  }
+
+  @Test
+  @DisplayName("공백 없는 '강남구테니스'는 나누지 않고 하나의 부분 일치 단어로 찾는다")
+  void doesNotSplitWordWithoutSpace() {
+    Long gangnamTennis = insertFacility("대치 공원", "강남구");
+    insertSpace(gangnamTennis, 1, "테니스장");
+    Long named = insertFacility("강남구테니스장", "강남구");
+    insertSpace(named, 1, "테니스장");
+
+    assertThat(ids(search(null, "강남구테니스", null, null))).containsExactly(named);
+  }
+
+  @Test
+  @DisplayName("여러 단어의 %, _, \\도 단어마다 글자 그대로 찾는다")
+  void escapesLikeWildcardsPerWord() {
+    Long percent = insertFacility("100% 코트", "강남구");
+    insertSpace(percent, 1, "테니스장");
+    Long underscore = insertFacility("A_B 구장", "강남구");
+    insertSpace(underscore, 1, "테니스장");
+    Long backslash = insertFacility("C\\D 구장", "강남구");
+    insertSpace(backslash, 1, "테니스장");
+    Long plain = insertFacility("AXB 100 CD 구장", "강남구");
+    insertSpace(plain, 1, "테니스장");
+
+    assertThat(ids(search(null, "강남 %", null, null))).containsExactly(percent);
+    assertThat(ids(search(null, "테니스 _", null, null))).containsExactly(underscore);
+    assertThat(ids(search(null, "강남 \\", null, null))).containsExactly(backslash);
+    assertThat(ids(search(null, "A_B 테니스", null, null))).containsExactly(underscore);
+  }
+
+  @Test
+  @DisplayName("단어별 검색어와 sport는 AND다")
+  void combinesWordsAndSport() {
+    Long tennisAndFutsal = insertFacility("대치 공원", "강남구");
+    insertSpace(tennisAndFutsal, 1, "테니스장");
+    insertSpace(tennisAndFutsal, 2, "풋살장");
+    Long tennisOnly = insertFacility("개포 공원", "강남구");
+    insertSpace(tennisOnly, 1, "테니스장");
+    Long futsalElsewhere = insertFacility("양재 공원", "서초구");
+    insertSpace(futsalElsewhere, 1, "풋살장");
+
+    assertThat(ids(search(null, "강남 공원", "풋살장", null))).containsExactly(tennisAndFutsal);
+    assertThat(ids(search(null, "강남 테니스", "풋살장", null))).containsExactly(tennisAndFutsal);
+  }
+
+  @Test
   @DisplayName("q와 sport를 함께 주면 둘 다 맞는 시설만 주고, 빈 문자열은 조건이 없는 것과 같다")
   void combinesKeywordAndSport() {
     Long tennisInSeongdong = insertFacility("응봉공원", "성동구");

@@ -32,7 +32,9 @@ class FacilitySearchReader {
    *   <li>availableSlotCount: 그중 remaining > 0인 슬롯 수. 대기 행과 조인해 슬롯이 여러 줄이 되므로 DISTINCT로 센다
    *   <li>waitingCount: 그 슬롯들의 WAITING·OFFERED 대기 수 합
    *   <li>슬롯이 없는 시설도 0/0으로 포함하고, ACTIVE 공간이 없는(:sport가 있으면 그 종목 ACTIVE 공간이 없는) 시설은 뺀다
-   *   <li>:q는 이스케이프한 {@code %검색어%}. 시설 이름·자치구·ACTIVE 공간 종목 중 하나에 맞으면 된다. :sport와는 AND다
+   *   <li>검색어 조건은 {@code %s} 자리에 단어마다 {@link #KEYWORD_CONDITION} 한 블록씩 AND로 넣는다. :q0, :q1 …은 이스케이프한
+   *       {@code %단어%}이고, 단어마다 시설 이름·자치구·ACTIVE 공간 종목 중 하나에 맞으면 된다. 단어가 없으면 조건이 없다. :sport와는
+   *       AND다
    *   <li>favorite: 본인 ACTIVE 즐겨찾기. uk_favorite_user_facility 때문에 시설마다 많아야 1행이라 줄이 늘지 않는다.
    *       비로그인(:userId NULL)이면 맞는 행이 없어 false다
    *   <li>:timeFrom·:timeTo: 시작 시각이 timeFrom 이상 timeTo 미만인 슬롯만 요약에 센다. 요약 서브쿼리 안에 있어 빈자리·대기 수에
@@ -74,17 +76,24 @@ class FacilitySearchReader {
         AND EXISTS (SELECT 1 FROM space a
                     WHERE a.facility_id = f.id AND a.status = 'ACTIVE'
                       AND (:sport IS NULL OR a.sport = :sport))
-        AND (:q IS NULL
-             OR f.name LIKE :q ESCAPE '\\\\'
-             OR f.area_name LIKE :q ESCAPE '\\\\'
-             OR EXISTS (SELECT 1 FROM space b
-                        WHERE b.facility_id = f.id AND b.status = 'ACTIVE'
-                          AND b.sport LIKE :q ESCAPE '\\\\'))
+        %s
         AND (:available = FALSE OR summary.available_slot_count > 0)
         AND (:favoriteOnly = FALSE OR fv.id IS NOT NULL)
         AND (:radiusKm IS NULL
              OR ST_Distance_Sphere(POINT(f.lng, f.lat), POINT(:lng, :lat)) / 1000 <= :radiusKm)
       ORDER BY distance_m, f.id
+      """;
+
+  /**
+   * 검색어 단어 하나의 조건. {@code %1$s}는 코드가 만든 파라미터 이름(q0, q1 …)이고, 사용자 값은 그 이름에 바인딩한다.
+   */
+  private static final String KEYWORD_CONDITION =
+      """
+      AND (f.name LIKE :%1$s ESCAPE '\\\\'
+             OR f.area_name LIKE :%1$s ESCAPE '\\\\'
+             OR EXISTS (SELECT 1 FROM space b
+                        WHERE b.facility_id = f.id AND b.status = 'ACTIVE'
+                          AND b.sport LIKE :%1$s ESCAPE '\\\\'))
       """;
 
   /** 시설마다 ACTIVE 공간의 종목. 같은 종목은 한 번, 순서는 그 종목의 가장 앞 공간 번호 순이다. */
@@ -106,7 +115,6 @@ class FacilitySearchReader {
   List<Row> findSummaries(Condition condition) {
     MapSqlParameterSource params =
         new MapSqlParameterSource()
-            .addValue("q", condition.likePattern(), Types.VARCHAR)
             .addValue("sport", condition.sport(), Types.VARCHAR)
             .addValue("date", condition.date(), Types.DATE)
             .addValue("available", condition.available(), Types.BOOLEAN)
@@ -117,7 +125,15 @@ class FacilitySearchReader {
             .addValue("radiusKm", condition.radiusKm(), Types.DOUBLE)
             .addValue("favoriteOnly", condition.favoriteOnly(), Types.BOOLEAN)
             .addValue("userId", condition.userId(), Types.BIGINT);
-    return jdbcTemplate.query(SELECT_SUMMARY_SQL, params, (rs, rowNum) -> toRow(rs));
+    StringBuilder keywordConditions = new StringBuilder();
+    List<String> likePatterns = condition.likePatterns();
+    for (int i = 0; i < likePatterns.size(); i++) {
+      String name = "q" + i;
+      keywordConditions.append(KEYWORD_CONDITION.formatted(name));
+      params.addValue(name, likePatterns.get(i), Types.VARCHAR);
+    }
+    String sql = SELECT_SUMMARY_SQL.formatted(keywordConditions);
+    return jdbcTemplate.query(sql, params, (rs, rowNum) -> toRow(rs));
   }
 
   /** 시설 id마다 종목 목록. ACTIVE 공간이 없는 시설은 키가 없다. */
@@ -154,14 +170,14 @@ class FacilitySearchReader {
   /**
    * 검색 조건. available·lat·lng·favoriteOnly 말고는 null이면 쓰지 않는다.
    *
-   * @param likePattern 이미 이스케이프하고 %로 감싼 값
+   * @param likePatterns 단어마다 이미 이스케이프하고 %로 감싼 값. 비면 검색어 조건이 없다
    * @param date null이면 DB의 오늘(CURDATE())
    * @param timeFrom "HH:mm"
    * @param timeTo "HH:mm" 또는 "24:00"
    * @param userId null이면 비로그인
    */
   record Condition(
-      String likePattern,
+      List<String> likePatterns,
       String sport,
       LocalDate date,
       boolean available,
@@ -171,7 +187,12 @@ class FacilitySearchReader {
       double lng,
       Double radiusKm,
       boolean favoriteOnly,
-      Long userId) {}
+      Long userId) {
+
+    Condition {
+      likePatterns = List.copyOf(likePatterns);
+    }
+  }
 
   record Row(
       Long facilityId,
