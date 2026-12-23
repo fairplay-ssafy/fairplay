@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { computed } from 'vue'
+
 import type { Notification, NotificationType } from '@/api/types'
 import { formatMonthDayTime } from '@/utils/format'
 import AppIcon, { type IconName } from './AppIcon.vue'
@@ -12,7 +14,14 @@ const {
   pending?: boolean
   busy?: boolean
 }>()
-const emit = defineEmits<{ read: [notificationId: number] }>()
+/** 예약이 있는 알림은 읽었어도 눌러서 열 수 있다(open). 없는 알림은 읽음 처리만 한다(read) */
+const emit = defineEmits<{
+  read: [notificationId: number]
+  open: [item: Notification]
+}>()
+
+const canOpen = computed(() => item.reservationId !== null)
+const isInert = computed(() => !canOpen.value && item.read)
 
 const variants: Record<NotificationType, { icon: IconName; tone: string }> = {
   OFFERED: {
@@ -33,8 +42,9 @@ const variants: Record<NotificationType, { icon: IconName; tone: string }> = {
   },
 }
 
-function markRead(): void {
-  if (!item.read && !busy) emit('read', item.notificationId)
+function press(): void {
+  if (canOpen.value) emit('open', item)
+  else if (!item.read && !busy) emit('read', item.notificationId)
 }
 </script>
 
@@ -42,15 +52,16 @@ function markRead(): void {
   <button
     type="button"
     class="flex w-full items-start gap-(--fp-space-12) rounded-(--fp-radius-lg) border p-(--fp-space-12) text-left"
-    :class="
+    :class="[
       item.read
         ? 'border-(--fp-border-default) bg-(--fp-bg-default)'
-        : 'cursor-pointer border-(--fp-border-brand) bg-(--fp-brand-subtle)'
-    "
-    :aria-disabled="item.read || busy ? true : undefined"
+        : 'border-(--fp-border-brand) bg-(--fp-brand-subtle)',
+      { 'cursor-pointer': !isInert },
+    ]"
+    :aria-disabled="!canOpen && (item.read || busy) ? true : undefined"
     :aria-busy="pending || undefined"
-    :tabindex="item.read ? -1 : undefined"
-    @click="markRead"
+    :tabindex="isInert ? -1 : undefined"
+    @click="press"
   >
     <span
       class="flex size-[36px] shrink-0 items-center justify-center rounded-(--fp-radius-full)"
