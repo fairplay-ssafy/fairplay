@@ -1,7 +1,9 @@
 package com.fairplay.user;
 
 import com.fairplay.user.domain.User;
+import com.fairplay.user.domain.UserStatus;
 import jakarta.persistence.LockModeType;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
@@ -29,4 +31,12 @@ public interface UserRepository extends JpaRepository<User, Long> {
   @Modifying(clearAutomatically = true)
   @Query("UPDATE User u SET u.notifyOptIn = :notifyOptIn WHERE u.id = :userId")
   int updateNotifyOptIn(@Param("userId") Long userId, @Param("notifyOptIn") boolean notifyOptIn);
+
+  /** 시연 계정(is_demo) 중 status가 일치하는 계정을 id 오름차순으로. demo profile의 계정 목록에 쓴다. */
+  @Query("SELECT u FROM User u WHERE u.isDemo = true AND u.status = :status ORDER BY u.id")
+  List<User> findDemoUsers(@Param("status") UserStatus status);
+
+  /** id가 시연 계정(is_demo)이고 status가 일치할 때만 돌려준다. 일반 계정은 비어 있다. */
+  @Query("SELECT u FROM User u WHERE u.id = :userId AND u.isDemo = true AND u.status = :status")
+  Optional<User> findDemoUser(@Param("userId") Long userId, @Param("status") UserStatus status);
 }
