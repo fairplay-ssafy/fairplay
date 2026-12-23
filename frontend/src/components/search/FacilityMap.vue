@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, shallowRef, useTemplateRef, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, shallowRef, useTemplateRef, watch } from 'vue'
 
 import type { FacilitySummary } from '@/api/types'
 import AppIcon from '@/components/common/AppIcon.vue'
@@ -21,6 +21,11 @@ const { items, selectedId, centerKey, preview } = defineProps<{
 }>()
 
 const emit = defineEmits<{ select: [facilityId: number]; unavailable: [] }>()
+
+/** 조회 중이거나 결과에서 사라진 선택으로 다른 핀까지 흐려지지 않게 한다 */
+const activeSelectedId = computed(() =>
+  !preview && items.some((item) => item.facilityId === selectedId) ? selectedId : null,
+)
 
 /** 고정 확대 수준 */
 const INITIAL_LEVEL = 6
@@ -127,7 +132,7 @@ function syncPins(): void {
 
 function syncSelection(): void {
   for (const pin of pins.value) {
-    pin.overlay.setZIndex(pin.item.facilityId === selectedId ? SELECTED_Z_INDEX : 1)
+    pin.overlay.setZIndex(pin.item.facilityId === activeSelectedId.value ? SELECTED_Z_INDEX : 1)
   }
 }
 
@@ -174,7 +179,7 @@ function moveToMe(): void {
 }
 
 watch([() => items, () => centerKey, coordinates], render)
-watch(() => selectedId, syncSelection)
+watch(activeSelectedId, syncSelection)
 
 onMounted(async () => {
   const loaded = await loadKakaoMaps()
@@ -218,19 +223,29 @@ onBeforeUnmount(() => {
       <button
         type="button"
         class="pin"
+        :class="{
+          'pin-dimmed': activeSelectedId !== null && pin.item.facilityId !== activeSelectedId,
+        }"
         :aria-label="`${pin.item.name}, ${facilityPinLabel(pin.item).label}`"
-        :aria-pressed="pin.item.facilityId === selectedId"
+        :aria-pressed="pin.item.facilityId === activeSelectedId"
         @click="emit('select', pin.item.facilityId)"
       >
         <span
           class="pin-label type-caption-strong"
           :class="
-            pin.item.facilityId === selectedId
+            pin.item.facilityId === activeSelectedId
               ? 'pin-selected'
               : `pin-${facilityPinLabel(pin.item).tone}`
           "
         >
           {{ facilityPinLabel(pin.item).label }}
+          <span
+            v-if="pin.item.facilityId === activeSelectedId"
+            class="pin-check"
+            aria-hidden="true"
+          >
+            <AppIcon name="check" :size="12" />
+          </span>
         </span>
       </button>
     </Teleport>
@@ -285,6 +300,7 @@ onBeforeUnmount(() => {
 }
 
 .pin-label {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -309,9 +325,38 @@ onBeforeUnmount(() => {
 }
 
 .pin-selected {
+  padding-inline-end: var(--fp-space-24);
   border-color: var(--fp-brand-primary);
   background: var(--fp-brand-primary);
   color: var(--fp-text-inverse);
+}
+
+/* 배경과 테두리를 약하게 하되 글자는 읽을 수 있도록 어두운 토큰을 쓴다 */
+.pin-dimmed .pin-label {
+  border-color: var(--fp-border-strong);
+  background: var(--fp-bg-default);
+  color: var(--fp-text-primary);
+  opacity: 0.72;
+}
+
+.pin-dimmed:focus-visible .pin-label {
+  opacity: 1;
+}
+
+.pin-check {
+  position: absolute;
+  top: calc(-1 * var(--fp-space-8));
+  right: calc(-1 * var(--fp-space-4));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--fp-space-20);
+  height: var(--fp-space-20);
+  border: 2px solid var(--fp-bg-default);
+  border-radius: var(--fp-radius-full);
+  background: var(--fp-brand-primary);
+  color: var(--fp-text-inverse);
+  pointer-events: none;
 }
 
 .me-marker {

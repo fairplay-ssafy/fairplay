@@ -184,4 +184,12 @@ class FacilitySearchReader {
       boolean favorite,
       double distanceMeters,
       String imagePath) {}
+
+  /** 예약 공간이 있는 종목. */
+  List<String> findAllSports() {
+    return jdbcTemplate.queryForList(
+        "SELECT DISTINCT sport FROM space WHERE status = 'ACTIVE' ORDER BY sport",
+        Map.of(),
+        String.class);
+  }
 }

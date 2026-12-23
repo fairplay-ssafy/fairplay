@@ -68,6 +68,7 @@ CSRF 토큰은 로그인·회원가입 전에 공개 `GET /api/time`으로 발�
 | 측정 | GET | `/api/admin/metrics` | 검증 지표 집계 | — | A | 중 |
 | 랜딩 | POST | `/api/landing/signups` | 랜딩 사전 등록 [명세서에 없던 것] | LP-01-b | C | 상 |
 | AI (선택) | POST | `/api/facilities/{facilityId}/rules/ask` | 이용 규정 Q&A | AI-a, b | 미정 | 하 |
+| AI (선택) | POST | `/api/ai/chat` | 대화로 시설 찾기 · 이용 규정 확인 [명세서에 없던 것] | AI-c, d, e | 미정 | 하 |
 | 테스트 | POST | `/api/test/events/{eventId}/republish` | 같은 이벤트 한 번 더 발행 (중복 수신 주입) [제안] | — | A | 상 |
 
 ## 3. 회원 · 시연
@@ -582,6 +583,64 @@ CSRF 토큰은 로그인·회원가입 전에 공개 `GET /api/time`으로 발�
 - 안내문이 없는 시설은 LLM을 호출하지 않고 `answered: false`
 - `phone`은 시설 전화번호 하나(예: `02-000-0000`). 여러 개면 첫 번호, 번호가 없거나 가려진 값(`***`)이면 `null`
 - LLM 호출 실패·시간 초과는 500 `INTERNAL_ERROR` (`answered: false`로 바꾸지 않음)
+
+### POST /api/ai/chat — AI 대화 (선택 기능)
+
+한 문장으로 빈자리 있는 시설을 찾거나 이용 규정을 묻는다. LLM은 **어떤 도구를 어떤 값으로 부를지만** 고르고, 화면에 띄우는 문구와 시설 정보는 서버가 만든다. LLM이 쓴 글을 그대로 내리지 않는다.
+
+```json
+// 요청
+{
+  "message": "12/24에 강남구 근처에서 테니스 치고 싶은데 가능한 곳 알려줘",
+  "facilityId": null,
+  "lat": null,
+  "lng": null,
+  "history": []
+}
+```
+
+| 필드 | 필수 | 설명 |
+| --- | --- | --- |
+| `message` | O | 앞뒤 공백을 뺀 1~200자 |
+| `facilityId` | — | 시설 페이지에서 연 대화면 그 시설. 시설 이름 없이 규정을 물으면 이 시설로 본다 |
+| `lat`, `lng` | — | 내 위치. 지역을 말하지 않았을 때 거리 기준. 없으면 시설 검색과 같은 기본 좌표 |
+| `history` | — | 직전 대화 최대 6개 `{ "role": "user" \| "assistant", "content": "…" }`, `content`는 500자 이하. "어느 구?"에 대한 답을 이어 받는 데 쓴다. 서버는 저장하지 않는다 |
+
+```json
+// 200 — 시설을 찾은 경우
+{
+  "type": "FACILITIES",
+  "message": "가까운 3곳에 빈자리가 있어요",
+  "search": { "date": "2026-12-24", "place": "강남구", "sport": "테니스장", "timeFrom": null, "timeTo": null },
+  "items": [ { "facilityId": 25, "name": "서울숲 테니스장", "areaName": "성동구", "distanceKm": 5.5, "availableSlotCount": 12 } ],
+  "facility": null,
+  "rule": null,
+  "choices": []
+}
+```
+
+- `items[]`의 필드는 `GET /api/facilities`의 항목과 같다 (예시는 일부만 적음)
+- `type`은 3가지. 쓰지 않는 값은 `null`, 목록은 빈 배열
+
+| `type` | 언제 | 채우는 값 |
+| --- | --- | --- |
+| `FACILITIES` | 빈자리 있는 시설을 찾음 | `search`, `items` (가까운 순 최대 5곳) |
+| `RULE` | 규정 질문 | `facility` `{ facilityId, name }`, `rule` (`rules/ask`의 200 응답과 같은 모양) |
+| `NOTICE` | 안내하거나 되물을 때 | 필요하면 `choices` (누르면 그 문자열을 다음 `message`로 보냄), 검색했으면 `search` |
+
+- 도구는 2개이고 한 요청에 하나만 실행한다
+  - 시설 검색: 날짜·지역·종목·시간대. 조건 판정과 거리 계산은 `GET /api/facilities`(`available=true`, 거리순)와 같다
+  - 이용 규정: `POST /api/facilities/{facilityId}/rules/ask`와 같은 처리(인용 확인 포함). LLM이 답을 다시 쓰지 않는다
+- 날짜를 말하지 않으면 오늘. 오늘~+7일 밖이면 `NOTICE`
+- 지역(구·동·역 이름)은 카카오 로컬 API로 좌표를 구한다. 행정구역 경계로 거르지 않고 그 좌표에서 가까운 순이다. 같은 이름의 동이 여러 구에 있으면 `NOTICE` + `choices`
+- 규정 질문의 시설을 이름으로 찾지 못하면 `NOTICE`, 후보가 여럿이면 `choices`
+- 결과가 없거나 지원하지 않는 요청이면 `NOTICE`
+- 예약·대기·취소는 하지 않는다. 사용자가 시설 화면에서 직접 한다
+- 로그인 필요. 비로그인 401 `UNAUTHORIZED`
+- 입력 위반은 400 `INVALID_INPUT`, 없거나 `HIDDEN`인 `facilityId`는 404 `NOT_FOUND`
+- LLM·카카오 호출 실패와 시간 초과는 500 `INTERNAL_ERROR`. 재시도하지 않는다
+- 질문과 `history`는 LLM에, 지역 이름은 카카오에 전달된다. 서버는 질문·답·좌표를 저장하지 않고 로그에도 남기지 않는다
+- 서버 환경 변수: `GMS_KEY`, `KAKAO_REST_KEY`
 
 ### POST /api/test/events/{eventId}/republish — 중복 수신 주입 (`test` profile) [제안]
 

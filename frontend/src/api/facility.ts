@@ -6,7 +6,6 @@ import type {
   FacilitySearchParams,
   FacilitySlotListResponse,
   FacilitySlotParams,
-  RuleAnswerResponse,
 } from './types'
 
 /** GET /api/facilities — 시설 검색. 빈 값과 available=false·favorite=false는 보내지 않고, 좌표는 둘 다 있을 때만 보낸다 */
@@ -44,19 +43,5 @@ export function getFacilitySlots(
     http.get<ApiResponse<FacilitySlotListResponse>>(`/facilities/${facilityId}/slots`, {
       params: query,
     }),
-  )
-}
-
-/** 서버의 LLM 제한(15초)이 공통 timeout(10초)보다 길어서 이 요청만 늘린다 */
-const RULE_ASK_TIMEOUT_MS = 30_000
-
-/** POST /api/facilities/{facilityId}/rules/ask — 이용 규정 Q&A. 로그인 필요, question은 앞뒤 공백을 뺀 1~200자 */
-export function askFacilityRule(facilityId: number, question: string): Promise<RuleAnswerResponse> {
-  return unwrap(
-    http.post<ApiResponse<RuleAnswerResponse>>(
-      `/facilities/${facilityId}/rules/ask`,
-      { question },
-      { timeout: RULE_ASK_TIMEOUT_MS },
-    ),
   )
 }
