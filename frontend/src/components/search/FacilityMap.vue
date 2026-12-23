@@ -10,11 +10,13 @@ import { loadKakaoMaps, type KakaoMaps } from '@/utils/kakaoMap'
 /**
  * 검색 결과 지도 (Figma Design SEARCH b). 핀은 CustomOverlay의 빈 요소에 Teleport로 그린 버튼이다.
  * centerKey: 검색 조건. 바뀐 조건의 첫 결과가 오면 중심을 다시 잡는다 (내 좌표, 없으면 첫 결과)
+ * preview: 홈의 보기 전용 미리보기. 확대·축소·현재 위치 버튼을 그리지 않는다
  */
-const { items, selectedId, centerKey } = defineProps<{
+const { items, selectedId, centerKey, preview } = defineProps<{
   items: FacilitySummary[]
   selectedId: number | null
   centerKey: string
+  preview?: boolean
 }>()
 
 const emit = defineEmits<{ select: [facilityId: number]; unavailable: [] }>()
@@ -204,7 +206,7 @@ onBeforeUnmount(() => {
     </Teleport>
 
     <div
-      v-if="isReady"
+      v-if="isReady && !preview"
       class="absolute right-(--fp-space-12) bottom-(--fp-space-32) z-10 flex flex-col gap-(--fp-space-8)"
     >
       <button type="button" class="map-control" aria-label="지도 확대" @click="zoom(-1)">
