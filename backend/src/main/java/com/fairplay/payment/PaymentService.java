@@ -37,6 +37,16 @@ public class PaymentService {
 
   public record ExpiredData(ReservationType type) {}
 
+  /** docs/api-spec.md 10번 표: 승계 예약의 PAYMENT_EXPIRED는 자리가 다음 대기자에게 넘어갔다고 알린다 */
+  private static final String SUCCESSION_EXPIRED_MESSAGE = "결제 기한이 지났어요. 자리는 다음 대기자에게 넘어갔어요";
+
+  private static BusinessException expired(Reservation reservation) {
+    ExpiredData data = new ExpiredData(reservation.getType());
+    if (reservation.getType() == ReservationType.SUCCESSION)
+      return new BusinessException(ErrorCode.PAYMENT_EXPIRED, SUCCESSION_EXPIRED_MESSAGE, data);
+    return new BusinessException(ErrorCode.PAYMENT_EXPIRED, data);
+  }
+
   @Transactional
   public PaymentResponse pay(Long userId, Long reservationId, CreatePaymentRequest request) {
     if (!List.of("APPROVE", "FAIL", "DELAY").contains(request.scenario())) {
@@ -83,19 +93,13 @@ public class PaymentService {
 
     if (reservation.getStatus() != ReservationStatus.HELD) {
       if (reservation.getStatus() == ReservationStatus.EXPIRED
-          && reservation.getCloseReason() == CloseReason.TIMEOUT)
-        throw new BusinessException(
-            ErrorCode.PAYMENT_EXPIRED, new ExpiredData(reservation.getType()));
+          && reservation.getCloseReason() == CloseReason.TIMEOUT) throw expired(reservation);
       throw new BusinessException(ErrorCode.INVALID_STATE);
     }
-    if (reservations.countBeforeExpiry(reservationId) == 0)
-      throw new BusinessException(
-          ErrorCode.PAYMENT_EXPIRED, new ExpiredData(reservation.getType()));
+    if (reservations.countBeforeExpiry(reservationId) == 0) throw expired(reservation);
 
     if (request.scenario().equals("DELAY")) {
-      if (payments.pendIfRequested(attempt.id(), delaySeconds) == 0)
-        throw new BusinessException(
-            ErrorCode.PAYMENT_EXPIRED, new ExpiredData(reservation.getType()));
+      if (payments.pendIfRequested(attempt.id(), delaySeconds) == 0) throw expired(reservation);
       history.record(HistoryTargetType.PAYMENT, attempt.id(), null, PaymentStatus.REQUESTED, null);
       history.record(
           HistoryTargetType.PAYMENT,
@@ -107,9 +111,7 @@ public class PaymentService {
     }
     PaymentStatus result = PaymentStatus.FAILED;
     if (request.scenario().equals("APPROVE")) {
-      if (reservations.confirmIfHeld(reservationId) == 0)
-        throw new BusinessException(
-            ErrorCode.PAYMENT_EXPIRED, new ExpiredData(reservation.getType()));
+      if (reservations.confirmIfHeld(reservationId) == 0) throw expired(reservation);
       history.record(
           HistoryTargetType.RESERVATION,
           reservationId,
@@ -128,9 +130,7 @@ public class PaymentService {
       }
       result = PaymentStatus.APPROVED;
     }
-    if (payments.completeIfRequested(attempt.id(), result.name()) == 0)
-      throw new BusinessException(
-          ErrorCode.PAYMENT_EXPIRED, new ExpiredData(reservation.getType()));
+    if (payments.completeIfRequested(attempt.id(), result.name()) == 0) throw expired(reservation);
     history.record(HistoryTargetType.PAYMENT, attempt.id(), null, PaymentStatus.REQUESTED, null);
     history.record(HistoryTargetType.PAYMENT, attempt.id(), PaymentStatus.REQUESTED, result, null);
     log.info(

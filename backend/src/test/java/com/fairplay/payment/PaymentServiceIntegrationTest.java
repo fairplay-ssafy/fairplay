@@ -189,7 +189,13 @@ class PaymentServiceIntegrationTest {
   @DisplayName("기한 지난 HELD는 결제와 이력 없이 거절한다")
   void expired() {
     jdbc.update("UPDATE reservation SET expires_at=NOW(6)-INTERVAL 1 SECOND");
-    error(() -> service.pay(user, reservation, request("APPROVE")), ErrorCode.PAYMENT_EXPIRED);
+    assertThatThrownBy(() -> service.pay(user, reservation, request("APPROVE")))
+        .isInstanceOfSatisfying(
+            BusinessException.class,
+            e -> {
+              assertThat(e.getErrorCode()).isEqualTo(ErrorCode.PAYMENT_EXPIRED);
+              assertThat(e.getMessage()).isEqualTo(ErrorCode.PAYMENT_EXPIRED.getMessage());
+            });
     assertThat(count("payment")).isZero();
     assertThat(count("status_history")).isZero();
   }
@@ -355,6 +361,7 @@ class PaymentServiceIntegrationTest {
               assertThat(e.getErrorCode()).isEqualTo(ErrorCode.PAYMENT_EXPIRED);
               assertThat(((PaymentService.ExpiredData) e.getData()).type())
                   .isEqualTo(com.fairplay.reservation.domain.ReservationType.SUCCESSION);
+              assertThat(e.getMessage()).isEqualTo("결제 기한이 지났어요. 자리는 다음 대기자에게 넘어갔어요");
             });
     assertThat(
             jdbc.queryForObject(

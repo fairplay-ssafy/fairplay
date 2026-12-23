@@ -27,4 +27,9 @@ public record ApiResponse<T>(String code, String message, T data) {
   public static <T> ApiResponse<T> error(ErrorCode errorCode, T data) {
     return new ApiResponse<>(errorCode.name(), errorCode.getMessage(), data);
   }
+
+  /** 명세가 같은 오류 코드에 경우별 문구를 정한 경우 (BusinessException의 message) */
+  public static <T> ApiResponse<T> error(ErrorCode errorCode, String message, T data) {
+    return new ApiResponse<>(errorCode.name(), message, data);
+  }
 }
