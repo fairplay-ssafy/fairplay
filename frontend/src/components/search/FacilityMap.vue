@@ -25,6 +25,8 @@ const emit = defineEmits<{ select: [facilityId: number]; unavailable: [] }>()
 /** 고정 확대 수준 */
 const INITIAL_LEVEL = 6
 const SELECTED_Z_INDEX = 10
+/** 시설을 선택해도 실제 내 위치가 가려지지 않게 한다 */
+const MY_LOCATION_Z_INDEX = SELECTED_Z_INDEX + 1
 /** 미리보기 범위에 반드시 넣는 가까운 시설 수. 다 넣으면 낮은 지도에서 핀이 겹친다 */
 const PREVIEW_FIT_COUNT = 3
 /** 시설이 모여 있어도 이보다 크게 확대하지 않는다 */
@@ -137,7 +139,15 @@ function syncMe(): void {
     return
   }
   const element = document.createElement('div')
-  const overlay = new maps.CustomOverlay({ position: toLatLng(mine), content: element })
+  // 장식 원이 겹친 시설 핀의 클릭을 가로채지 않게 컨테이너부터 통과시킨다
+  element.style.pointerEvents = 'none'
+  const overlay = new maps.CustomOverlay({
+    position: toLatLng(mine),
+    content: element,
+    xAnchor: 0.5,
+    yAnchor: 0.5,
+  })
+  overlay.setZIndex(MY_LOCATION_Z_INDEX)
   overlay.setMap(map)
   me.value = { element, overlay }
 }
@@ -226,7 +236,10 @@ onBeforeUnmount(() => {
     </Teleport>
 
     <Teleport v-if="me" :to="me.element">
-      <span class="me-dot" role="img" aria-label="내 위치" />
+      <!-- 바깥 원은 위치 식별을 위한 장식이며 GPS 정확도 반경이 아니다 -->
+      <span class="me-marker" role="img" aria-label="내 위치">
+        <span class="me-dot" aria-hidden="true" />
+      </span>
     </Teleport>
 
     <div
@@ -295,10 +308,22 @@ onBeforeUnmount(() => {
   color: var(--fp-text-inverse);
 }
 
+.me-marker {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--fp-space-40);
+  height: var(--fp-space-40);
+  border: 1px solid var(--fp-border-brand);
+  border-radius: var(--fp-radius-full);
+  background: var(--fp-brand-subtle);
+  pointer-events: none;
+}
+
 .me-dot {
   display: block;
-  width: 16px;
-  height: 16px;
+  width: var(--fp-space-20);
+  height: var(--fp-space-20);
   border: 3px solid var(--fp-bg-default);
   border-radius: var(--fp-radius-full);
   background: var(--fp-brand-primary);
