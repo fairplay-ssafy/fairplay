@@ -248,10 +248,11 @@ async function abandon(): Promise<void> {
 
   <main v-else-if="reservation && isHeld" class="flex flex-1 flex-col">
     <div class="flex flex-col gap-(--fp-space-16) px-(--fp-space-20) pt-(--fp-space-20)">
-      <!-- 결제 실패는 200 응답이라 서버 message가 없어 Design(PAY-d) 문구를 쓴다 -->
+      <!-- 결제 실패는 200 응답이라 서버 message가 없어 Design(PAY-d) 문구를 쓴다.
+           다시 조회한 뒤 새로 붙는 배너라 role="status"는 스크린리더가 놓칠 수 있어 alert로 둔다 -->
       <p
         v-if="isPaymentFailed"
-        role="status"
+        role="alert"
         class="type-body-s rounded-(--fp-radius-md) bg-(--fp-feedback-danger-subtle) px-(--fp-space-16) py-(--fp-space-12) break-keep text-(--fp-text-danger)"
       >
         결제에 실패했어요. 자리는 그대로예요. 기한 안에 다시 결제할 수 있어요
@@ -316,7 +317,7 @@ async function abandon(): Promise<void> {
       <button
         v-if="canAbandon"
         type="button"
-        class="type-body-s flex min-h-[44px] items-center justify-center self-center px-(--fp-space-16) text-(--fp-text-secondary) disabled:cursor-default"
+        class="focus-ring type-body-s flex min-h-[44px] cursor-pointer items-center justify-center self-center rounded-(--fp-radius-md) px-(--fp-space-16) text-(--fp-text-secondary) disabled:cursor-default"
         :disabled="isPaying"
         @click="openAbandonConfirm"
       >
