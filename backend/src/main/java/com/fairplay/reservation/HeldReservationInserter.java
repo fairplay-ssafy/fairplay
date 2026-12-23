@@ -1,7 +1,7 @@
 package com.fairplay.reservation;
 
+import com.fairplay.global.config.PolicyProperties;
 import java.util.function.Function;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -57,12 +57,11 @@ public class HeldReservationInserter {
   HeldReservationInserter(
       NamedParameterJdbcTemplate jdbcTemplate,
       ReservationNoGenerator reservationNoGenerator,
-      @Value("${fairplay.hold.minutes}") int holdMinutes,
-      @Value("${fairplay.succession.hold-minutes}") int successionHoldMinutes) {
+      PolicyProperties policy) {
     this.jdbcTemplate = jdbcTemplate;
     this.reservationNoGenerator = reservationNoGenerator;
-    this.holdMinutes = holdMinutes;
-    this.successionHoldMinutes = successionHoldMinutes;
+    this.holdMinutes = policy.hold().minutes();
+    this.successionHoldMinutes = policy.succession().holdMinutes();
   }
 
   /** 새 예약의 id를 돌려준다. 예약 번호가 겹칠 때만 새 번호로 다시 시도하고, 다른 제약 위반은 그대로 던진다. */
