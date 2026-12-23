@@ -63,12 +63,28 @@ async function markRead(notificationId?: number): Promise<void> {
   if (pendingRead.value !== null) return
   pendingRead.value = notificationId ?? 'all'
   try {
-    await markNotificationsRead(notificationId)
-  } catch (error) {
-    if (error instanceof ApiError && error.code !== 'UNAUTHORIZED') toast.error(error.message)
+    await sendRead(notificationId)
   } finally {
     pendingRead.value = null
   }
+}
+
+async function sendRead(notificationId?: number): Promise<void> {
+  try {
+    await markNotificationsRead(notificationId)
+  } catch (error) {
+    if (error instanceof ApiError && error.code !== 'UNAUTHORIZED') toast.error(error.message)
+  }
+}
+
+/**
+ * 예약 화면으로 간다. 만료·확정 등 지금 보여 줄 화면은 결제 화면이 예약 상태를 조회해 정한다.
+ * 읽음 처리는 기다리지 않고, 다른 읽음 요청 중이어도 이 알림의 읽음을 보낸다
+ */
+function open(item: Notification): void {
+  if (item.reservationId === null) return
+  if (!item.read) void sendRead(item.notificationId)
+  void router.push({ name: 'payment', params: { reservationId: item.reservationId } })
 }
 
 async function retryAuth(): Promise<void> {
@@ -153,6 +169,7 @@ async function retryAuth(): Promise<void> {
                 :busy="pendingRead !== null"
                 :pending="pendingRead === item.notificationId"
                 @read="markRead"
+                @open="open"
               />
             </li>
           </ul>

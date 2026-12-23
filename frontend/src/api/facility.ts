@@ -9,7 +9,7 @@ import type {
   RuleAnswerResponse,
 } from './types'
 
-/** GET /api/facilities — 시설 검색. 빈 값과 available=false는 보내지 않고, 좌표는 둘 다 있을 때만 보낸다 */
+/** GET /api/facilities — 시설 검색. 빈 값과 available=false·favorite=false는 보내지 않고, 좌표는 둘 다 있을 때만 보낸다 */
 export function searchFacilities(params: FacilitySearchParams): Promise<FacilityListResponse> {
   const query: FacilitySearchParams = {}
   if (params.q) query.q = params.q
@@ -19,6 +19,7 @@ export function searchFacilities(params: FacilitySearchParams): Promise<Facility
   if (params.timeFrom) query.timeFrom = params.timeFrom
   if (params.timeTo) query.timeTo = params.timeTo
   if (params.radiusKm !== undefined) query.radiusKm = params.radiusKm
+  if (params.favorite) query.favorite = true
   if (params.lat !== undefined && params.lng !== undefined) {
     query.lat = params.lat
     query.lng = params.lng
